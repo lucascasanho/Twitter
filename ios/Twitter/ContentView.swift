@@ -51,8 +51,8 @@ struct ContentView: View {
                     }
                     Section("Feed") {
                         Label("Seguindo como feed inicial", systemImage: "person.2")
-                        Label("Posts promovidos ocultos", systemImage: "nosign")
-                        Label("Sem recomendações patrocinadas", systemImage: "hand.raised")
+                        Label("Filtro de posts promovidos", systemImage: "nosign")
+                        Label("Filtro de sugestões do site", systemImage: "hand.raised")
                     }
                     Section {
                         Text("A sessão é mantida pelo armazenamento do Safari/WebKit no iOS. O aplicativo não solicita nem exporta sua senha ou cookies.")
