@@ -10,9 +10,20 @@ struct ContentView: View {
             TwitterWebView()
                 .id(refreshID)
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("Twitter")
+                .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        HStack(spacing: 7) {
+                            Image("TwitterBird")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 22, height: 18)
+                            Text("Twitter")
+                                .font(.headline.weight(.semibold))
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button { showingSettings = true } label: {
                             Image(systemName: "gearshape")
