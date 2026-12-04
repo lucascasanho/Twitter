@@ -54,8 +54,10 @@ struct TwitterWebView: UIViewRepresentable {
         if (!following) return;
 
         const selected = following.getAttribute('aria-selected') === 'true';
-        if (!selected && !following.dataset.twitterFollowingClicked) {
-          following.dataset.twitterFollowingClicked = '1';
+        const now = Date.now();
+        const lastClick = window.__TWITTER_FOLLOWING_CLICKED_AT__ || 0;
+        if (!selected && now - lastClick > 4000) {
+          window.__TWITTER_FOLLOWING_CLICKED_AT__ = now;
           following.click();
         }
 
