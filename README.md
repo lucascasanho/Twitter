@@ -1,42 +1,36 @@
-# Twitter for iOS
+# Twitter para iOS
 
-Cliente pessoal e independente para iPhone, com identidade visual clássica do Twitter.
+Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter.
 
 ## Requisitos definidos
 
-- Nome do aplicativo: Twitter.
-- Identidade visual clássica (pássaro azul), sem a marca X.
-- Tema claro/escuro seguindo o sistema, com preferência interna opcional.
-- Sem anúncios, posts promovidos ou recomendações patrocinadas.
-- Feed Seguindo como tela inicial, em ordem cronológica.
-- Distribuição privada por sideloading, sem publicação na App Store.
+- Nome exibido: Twitter.
+- Pássaro azul clássico do Twitter (ativo de marca sujeito aos termos aplicáveis).
+- Tema claro/escuro: seguir o sistema por padrão, com escolha interna opcional.
+- Feed Seguindo como tela inicial e em ordem cronológica.
+- Ocultar posts promovidos e recomendações patrocinadas.
+- Sem SDKs de publicidade, analytics ou rastreamento de terceiros.
+- Instalação privada por sideloading, sem publicação na App Store.
 
-## Arquitetura em avaliação
+## Arquitetura inicial
 
-- Aplicativo iOS nativo em SwiftUI.
-- Um serviço local no computador Windows poderá intermediar a integração não oficial, mantendo credenciais fora do aplicativo.
-- Nenhuma senha ou cookie de sessão deve ser incluído no repositório, logs, screenshots ou builds.
-- Começar com operações somente de leitura.
+O protótipo usa SwiftUI + WKWebView e abre a sessão do site diretamente no iPhone. O login ocorre dentro do próprio WebView; o projeto não solicita, exporta nem armazena manualmente senha ou cookies. Um filtro de interface tenta selecionar Seguindo e ocultar elementos promovidos identificados pelo site.
 
-## Bloqueio técnico conhecido
+## Estado e limitações
 
-A biblioteca comunitária `alarok/x-agent-sdk` documenta autenticação por cookies e oferece `homeTimeline()`, mas identifica essa timeline como **For You**, não como **Following**. Portanto, ela não atende ao requisito principal sem pesquisa e implementação adicional. Não devemos apresentar o feed Seguindo como funcional até validar uma fonte e testar o resultado real.
+Este é um esqueleto inicial, ainda não validado em iPhone. Os seletores do site podem mudar. A seleção automática de Seguindo e a remoção de publicidade precisam ser testadas numa sessão real antes de serem consideradas funcionais.
 
-A integração não oficial pode contrariar os termos do X e causar limitação ou suspensão da conta. Uso por conta e risco; não há garantia de disponibilidade.
+A integração não é oficial. O uso de clientes modificados ou automação de interface pode contrariar os termos do X e expor a conta a limitações. Não há garantia de continuidade.
 
-## Fases
+## Desenvolvimento
 
-1. Validar acesso real ao feed Seguindo sem API paga.
-2. Implementar a interface SwiftUI e os temas.
-3. Implementar o serviço local e o armazenamento seguro de sessão.
-4. Adicionar leitura do feed, paginação e atualização manual.
-5. Validar no iPhone 14.
-6. Adicionar interações somente após testes e autorização explícita.
+A compilação iOS requer macOS com Xcode. Consulte [ios/README.md](ios/README.md).
 
 ## Créditos e referências
 
-- Apple SwiftUI: https://developer.apple.com/xcode/swiftui/
-- Sideloadly: https://sideloadly.io/
-- Referência técnica em avaliação: https://github.com/alarok/x-agent-sdk (MIT; projeto de terceiros, não afiliado ao Twitter/X).
+- Apple SwiftUI e WebKit: https://developer.apple.com/documentation/
+- Projeto de referência Robin, de Billy Lo, licença MIT: https://github.com/billylo1/Robin
+- Minimal Theme for Twitter / X, licença MIT: https://github.com/typefully/minimal-twitter
+- Logo clássico Twitter (2012–2023), fonte e licença Apache 2.0 indicadas no Wikimedia Commons: https://commons.wikimedia.org/wiki/File:Logo_of_Twitter.svg
 
 Este projeto é independente e não é afiliado, patrocinado ou endossado pelo Twitter/X.
