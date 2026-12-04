@@ -1,17 +1,5 @@
 # Cliente Twitter para iOS
 
-
-Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter. O app é um invólucro SwiftUI/WebKit do site x.com, não uma implementação nativa do X API.
-
-
-## Arquitetura e funcionalidades
-
-
-- ContentView fornece a navegação, aparência, configurações e estados de carregamento/erro.
-- Preferências de tema, preferência de feed e filtros são persistidas com AppStorage.
-- TwitterWebView encapsula WKWebView, usa WKWebsiteDataStore padrão para preservar a sessão e injeta filtros locais configuráveis no documento principal.
-- A preferência por Seguindo tenta selecionar essa aba, respeitando a seleção manual do usuário. Os seletores DOM são experimentais e sujeitos a mudanças.
-
 Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter. O app é um invólucro SwiftUI/WebKit do site x.com, não uma implementação nativa do X API.
 
 ## Arquitetura e funcionalidades
