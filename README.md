@@ -1,36 +1,45 @@
 # Twitter para iOS
 
-Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter.
+Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X e ainda exige validação em macOS e dispositivo real.
 
-## Requisitos definidos
+## Estado atual
 
-- Nome exibido: Twitter.
-- Pássaro azul clássico do Twitter (ativo de marca sujeito aos termos aplicáveis).
-- Tema claro/escuro: seguir o sistema por padrão, com escolha interna opcional.
-- Feed Seguindo como tela inicial e em ordem cronológica.
-- Ocultar posts promovidos e recomendações patrocinadas.
-- Sem SDKs de publicidade, analytics ou rastreamento de terceiros.
-- Instalação privada por sideloading, sem publicação na App Store.
+O aplicativo abre x.com/home em WKWebView, mantém a sessão no armazenamento padrão do WebKit e oferece tema, atualização e preferências locais para a tentativa de selecionar Seguindo e ocultar alguns elementos identificados pelo site. Essas regras são experimentais. Não há garantia de cronologia, remoção completa de anúncios, compatibilidade contínua ou funcionamento do login em todas as versões do site.
 
-## Arquitetura inicial
+## Arquitetura
 
-O protótipo usa SwiftUI + WKWebView e abre a sessão do site diretamente no iPhone. O login ocorre dentro do próprio WebView; o projeto não solicita, exporta nem armazena manualmente senha ou cookies. Um filtro de interface tenta selecionar Seguindo e ocultar elementos promovidos identificados pelo site.
+- SwiftUI implementa a interface, as configurações persistidas e os estados de carregamento/erro.
+- TwitterWebView encapsula WKWebView, preservando a sessão no WKWebsiteDataStore padrão.
+- Um script local inspeciona somente o DOM renderizado para aplicar filtros configuráveis. Ele não acessa endpoints privados, não exporta credenciais e não envia dados a um servidor deste projeto.
+- XcodeGen gera o projeto Xcode a partir de ios/project.yml.
 
-## Estado e limitações
+## Integração e limitações do X
 
-Este é um esqueleto inicial, ainda não validado em iPhone. Os seletores do site podem mudar. A seleção automática de Seguindo e a remoção de publicidade precisam ser testadas numa sessão real antes de serem consideradas funcionais.
+WKWebView pode carregar o site público x.com e oferecer a interface que o próprio site disponibilizar. Isso não equivale a uma integração oficial: autenticação, feed, ações, mídia, links e navegação dependem do comportamento e das políticas do site; pop-ups, verificações de segurança ou futuras mudanças podem interromper a experiência.
 
-A integração não é oficial. O uso de clientes modificados ou automação de interface pode contrariar os termos do X e expor a conta a limitações. Não há garantia de continuidade.
+As APIs oficiais exigem cadastro de aplicativo, OAuth, permissões e estão sujeitas a planos, cotas e alterações comerciais do X. Este projeto não integra APIs pagas nem declara existir uma combinação oficial gratuita que ofereça leitura cronológica completa, escrita e todas as ações deste aplicativo. Não são usados endpoints privados. Bibliotecas e clientes open-source não tornam endpoints não documentados estáveis ou autorizados; não foi incluído código de Robin nem de Minimal Theme.
 
-## Desenvolvimento
+Os filtros são heurísticos e locais: podem deixar passar publicidade/recomendações, ocultar elementos que o site reutilize ou deixar de funcionar se os identificadores mudarem. Cada filtro pode ser desabilitado em Configurações. O usuário pode mudar o feed no próprio site; uma seleção manual de aba interrompe a tentativa automática de preferência por Seguindo durante a página atual.
 
-A compilação iOS requer macOS com Xcode. Consulte [ios/README.md](ios/README.md).
+## Privacidade e segurança
 
-## Créditos e referências
+O login ocorre dentro do site carregado no WebKit. O aplicativo não pede senha, cookies ou tokens, não contém credenciais nem SDK de anúncios, analytics ou rastreamento e não envia dados de autenticação a serviços próprios. O conteúdo e a sessão continuam sujeitos à política de privacidade e aos termos do X. O uso de um cliente não oficial ou de automação de interface pode contrariar os termos da plataforma e resultar em restrições de conta.
 
-- Apple SwiftUI e WebKit: https://developer.apple.com/documentation/
-- Projeto de referência Robin, de Billy Lo, licença MIT: https://github.com/billylo1/Robin
-- Minimal Theme for Twitter / X, licença MIT: https://github.com/typefully/minimal-twitter
-- Logo clássico Twitter (2012–2023), fonte e licença Apache 2.0 indicadas no Wikimedia Commons: https://commons.wikimedia.org/wiki/File:Logo_of_Twitter.svg
+## Requisitos e compilação
 
-Este projeto é independente e não é afiliado, patrocinado ou endossado pelo Twitter/X.
+- macOS com Xcode compatível com iOS 16 ou superior.
+- XcodeGen; nenhuma dependência Swift de terceiros é necessária.
+- Para gerar e abrir o projeto: instale XcodeGen com Homebrew, execute xcodegen generate dentro de ios e abra Twitter.xcodeproj no Xcode.
+- Selecione o target Twitter, configure Signing & Capabilities com sua conta Apple e compile para simulador ou iPhone conectado. Ajuste o identificador de bundle se necessário.
+- A instalação em aparelho requer assinatura e provisioning da Apple; a assinatura pessoal gratuita pode ter limitações e expiração periódica. Não há IPA pré-compilado ou distribuição pela App Store.
+
+Este ambiente de edição não dispõe de Xcode; a compilação, assinatura, instalação e validação no iPhone 14 ainda precisam ser feitas em macOS. O procedimento detalhado está em ios/README.md.
+
+## Recursos, fontes e licenças
+
+- SwiftUI e WebKit: frameworks Apple, sujeitos aos termos dos SDKs Apple.
+- Pássaro clássico: adaptação azul do SVG oficial descrito em THIRD_PARTY_NOTICES.md; é um ativo de marca, não uma afirmação de afiliação ou endosso.
+- Robin (MIT) e Minimal Theme for Twitter / X (MIT) são apenas referências arquiteturais; código não foi copiado.
+- Consulte THIRD_PARTY_NOTICES.md para fontes, licenças e avisos completos.
+
+O projeto é independente e não é afiliado, patrocinado ou endossado pelo Twitter/X.
