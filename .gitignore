@@ -1,0 +1,18 @@
+# Xcode
+.DS_Store
+DerivedData/
+build/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Local signing/configuration
+ios/Config.xcconfig
+ios/*.mobileprovision
+ios/*.p12
+ios/*.p8
+*.entitlements.local
+
+# Swift Package Manager
+.swiftpm/
+.build/
