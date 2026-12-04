@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "twitter-bird.svg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
