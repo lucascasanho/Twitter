@@ -13,13 +13,13 @@ struct ContentView: View {
                 .navigationTitle("Twitter")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .navigationBarLeading) {
                         Button { showingSettings = true } label: {
                             Image(systemName: "gearshape")
                         }
                         .accessibilityLabel("Configurações")
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         Button { refreshID = UUID() } label: {
                             Image(systemName: "arrow.clockwise")
                         }
