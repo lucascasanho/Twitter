@@ -1,103 +1,49 @@
 # Cliente Twitter para iOS
 
-Aplicativo pessoal independente para iPhone, com identidade visual clássica do Twitter. Esta implementação é um invólucro SwiftUI/WebKit do site x.com, não um cliente nativo de APIs do X.
+Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter. O app é um invólucro SwiftUI/WebKit do site x.com, não uma implementação nativa do X API.
 
-## Estado e arquitetura
+## Arquitetura e funcionalidades
 
-- SwiftUI implementa a interface, tema e preferências persistidas com AppStorage.
-- TwitterWebView encapsula WKWebView e usa o armazenamento padrão de sessão do WebKit.
-- O script local tenta preferir o feed Seguindo e aplica filtros configuráveis a identificadores específicos do DOM.
-- A interface inclui atualização por recarga e estados de carregamento/erro.
-- XcodeGen gera o projeto a partir de project.yml. A aplicação não tem dependências Swift de terceiros.
+- ContentView fornece a navegação, aparência, configurações e estados de carregamento/erro.
+- Preferências de tema, preferência de feed e filtros são persistidas com AppStorage.
+- TwitterWebView encapsula WKWebView, usa WKWebsiteDataStore padrão para preservar a sessão e injeta filtros locais configuráveis no documento principal.
+- A preferência por Seguindo tenta selecionar essa aba, respeitando a seleção manual do usuário. Os seletores DOM são experimentais e sujeitos a mudanças.
+- A interface carregada pelo site é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são funcionalidades nativas validadas pelo projeto.
 
-O código ainda não foi validado em um Mac ou iPhone. Curtidas, respostas, republicações, criação de posts, perfil, mídia e links só estarão disponíveis quando o próprio site oferecer esses recursos dentro do WKWebView; não são implementações nativas verificadas.
+## Avaliação técnica da integração
 
-## Integração e limitações
+WKWebView pode carregar x.com e apresentar os recursos que o próprio site disponibilizar nesse contexto. Ele não fornece acesso a API oficial. Login, cookies de sessão, navegação, pop-ups e compatibilidade são controlados pelo site. Mudanças, verificações de segurança ou restrições a WebViews podem interromper o app.
 
-WKWebView carrega o site público e não oferece por si só uma API oficial. O X controla login, conteúdo e compatibilidade e pode alterar a página, impedir WebViews, apresentar verificações ou mudar a navegação. Os seletores usados para promoção e recomendações são experimentais: anúncios podem permanecer e conteúdo pode ser identificado incorretamente. As opções podem ser desligadas em Configurações.
+A documentação oficial atual descreve X API v2 como pay-per-usage/credit-based e lista recursos de posts, timelines, usuários e publicação. Como isso não é uma dependência sem custo previsível, o app não usa a API. Não foram implementados endpoints privados nem bibliotecas que os encapsulam. Consulte [visão geral oficial da X API](https://docs.x.com/x-api/getting-started/about-x-api), [preços](https://docs.x.com/x-api/getting-started/pricing) e [política para desenvolvedores](https://docs.x.com/developer-terms/policy); disponibilidade, preços e políticas podem mudar.
 
-As APIs oficiais exigem cadastro de aplicativo, OAuth, permissões e estão sujeitas a cotas e alterações de disponibilidade/preço. Não foi identificada neste projeto uma integração oficial gratuita e confiável que cubra leitura cronológica completa e todas as ações. Nenhuma API paga ou endpoint privado é usado. Bibliotecas open-source não tornam endpoints não documentados estáveis ou autorizados; dependências desse tipo foram deliberadamente evitadas. O uso de um cliente não oficial pode contrariar os termos do X e expor a conta a restrições.
+Robin e Minimal Theme são projetos open-source usados apenas como referências arquiteturais, sem código copiado ou dependências. Clientes/servidores não oficiais podem depender de scraping ou endpoints não documentados e trazem risco de quebra, bloqueio, violação de termos e custo de hospedagem; não foram escolhidos como backend.
+
+Filtros locais não garantem remoção de todo anúncio. Os identificadores de publicidade e módulos de sugestões podem mudar ou ser reutilizados pelo site. As duas opções são independentes e podem ser desativadas em Configurações. O filtro de recomendações atua somente sobre módulos reconhecidos, não sobre publicações comuns.
 
 ## Privacidade e segurança
 
-O login ocorre dentro do site no WKWebView. O aplicativo não solicita senha, cookies ou tokens, não armazena credenciais no código nem as envia a serviços próprios. A sessão usa o armazenamento padrão do WebKit. Não há SDK de anúncios, analytics ou rastreamento. O uso continua sujeito aos termos e à política de privacidade do X.
+O login ocorre dentro do site no WKWebView. O app não solicita senha, cookies ou tokens, não armazena credenciais no código nem as envia a serviços próprios. A sessão usa o armazenamento padrão do WebKit. Não há SDKs de anúncios, analytics ou rastreamento, nem dependências Swift de terceiros. O app não chama endpoints privados nem APIs pagas.
 
-## Requisitos e geração do projeto
+## Requisitos
 
 - macOS com Xcode compatível com iOS 16 ou superior.
-- XcodeGen (ferramenta de geração; não é dependência em tempo de execução).
-- iPhone com iOS 16 ou superior; a validação alvo é o iPhone 14.
+- XcodeGen, apenas para gerar o projeto; nenhuma dependência em tempo de execução.
+- iPhone com iOS 16 ou superior. A validação alvo é o iPhone 14.
 
-No Terminal do Mac, instale XcodeGen com Homebrew. Em seguida, a partir da pasta ios, execute <code>xcodegen generate</code> e abra o Twitter.xcodeproj gerado. No Xcode, selecione o target Twitter, configure Signing & Capabilities com uma conta Apple, conecte o aparelho e execute o app.
+## Gerar, compilar e instalar
 
-Para simulador iPhone 14, a partir da pasta ios, use <code>xcodebuild -project Twitter.xcodeproj -scheme Twitter -destination 'platform=iOS Simulator,name=iPhone 14' build</code>.
+1. No macOS, instale XcodeGen com Homebrew.
+2. No Terminal, entre em ios e execute <code>xcodegen generate</code>; isso gera Twitter.xcodeproj.
+3. Abra o projeto no Xcode, selecione o target Twitter e configure sua equipe Apple em Signing & Capabilities.
+4. Para simulador iPhone 14, em ios execute <code>xcodebuild -project Twitter.xcodeproj -scheme Twitter -destination 'platform=iOS Simulator,name=iPhone 14' build</code>.
+5. Para instalar no iPhone, conecte e confie no aparelho, escolha-o como destino e execute o app no Xcode. A instalação requer assinatura/provisioning Apple; contas gratuitas podem impor limites e expiração periódica, sujeitos às regras atuais da Apple.
 
-A instalação física exige assinatura e provisioning da Apple. Uma conta pessoal gratuita pode impor limites e expiração periódica de perfil; confirme as condições atuais no Xcode/Apple. Não há IPA pronto, publicação na App Store ou serviço pago necessário neste repositório. Windows/Linux não fornecem Xcode, compilação/assinatura iOS ou validação no aparelho.
+Não há IPA pronto. Xcode, assinatura e validação física exigem macOS; não foram executados neste ambiente Linux.
 
-## Verificações pendentes
+## Validação pendente
 
-Em macOS, gerar o projeto com XcodeGen, compilar no simulador e testar num iPhone 14: login e sessão após reiniciar; temas e preferências persistentes; feed Seguindo em português/inglês; filtros ligados/desligados sem ocultar posts comuns; atualização; navegação, links, imagens/vídeos e teclado; e estados sem rede. Estes testes ainda não foram executados. Não há testes automatizados de UI neste estágio.
-
-## Créditos e licenças
-
-SwiftUI/WebKit são frameworks Apple. O ativo clássico do pássaro e as referências arquiteturais, incluindo Robin e Minimal Theme, têm fontes e avisos em ../THIRD_PARTY_NOTICES.md. As referências não implicam código copiado. O aplicativo não é afiliado nem endossado pelo Twitter/X.
-# Cliente Twitter para iOS
-
-## Estado
-
-Protótipo inicial criado em SwiftUI + WKWebView. Ainda não foi compilado nem testado em um iPhone físico. O filtro de interface é experimental: o site pode mudar seletores, rótulos ou navegação sem aviso.
-
-## Requisitos de build
-
-- macOS com Xcode 16 ou posterior.
-- XcodeGen.
-- iPhone com iOS 16 ou posterior (a validação será feita no iPhone 14).
-- Conta Apple gratuita para assinatura de desenvolvimento pessoal.
-
-O projeto não pode ser compilado nativamente no Windows com Xcode. O Windows pode ser usado para editar o código e para a etapa posterior de sideload, mas a assinatura iOS exige um ambiente Apple compatível.
-
-## Gerar projeto Xcode
-
-No Mac:
-
-```sh
-brew install xcodegen
-cd ios
-xcodegen generate
-open Twitter.xcodeproj
-```
-
-No Xcode:
-1. Abrir o target Twitter.
-2. Em Signing & Capabilities, selecionar sua conta Apple em Team.
-3. Conectar o iPhone por USB e confiar no computador.
-4. Selecionar o iPhone como destino.
-5. Executar o target para instalar e validar.
-
-## Sideload no Windows
-
-Depois de termos um build assinado e um arquivo IPA válido, documentaremos o procedimento de instalação pelo Sideloadly ou AltStore. Não há IPA pronto neste estágio.
-
-## Segurança
-
-- Login acontece no domínio x.com dentro do WKWebView.
-- A sessão usa o armazenamento padrão do WebKit.
-- Não exportar cookies ou tokens de autenticação.
-- Nunca adicionar credenciais a arquivos do repositório.
-- O protótipo não contém SDK de publicidade, analytics ou rastreamento.
-
-## Pendências antes de considerar utilizável
-
-- Validar a seleção real de Seguindo em português e inglês.
-- Confirmar cronologia e comportamento de atualização.
-- Testar remoção de posts promovidos em diferentes formatos.
-- Tratar links externos, vídeos, imagens, respostas e navegação.
-- Incluir os arquivos de marca do pássaro azul com os avisos de licença e marca registrada.
-- Testar em iPhone 14 e corrigir problemas de layout/teclado.
-- Fazer build Release e validar instalação por sideload.
+No macOS, gerar o projeto, compilar para simulador, instalar no iPhone 14 e verificar login/sessão após reinício, tema, persistência dos toggles, seleção do feed em português e inglês, filtros on/off sem ocultar posts comuns, atualização, navegação, mídia, teclado e erros de rede. Não há testes automatizados de UI e nenhum teste em aparelho foi executado até agora.
 
 ## Créditos
 
-- SwiftUI e WebKit: Apple Developer Documentation — https://developer.apple.com/documentation/
-- Projeto de referência arquitetural: Robin, Billy Lo, MIT — https://github.com/billylo1/Robin
-- Minimal Theme for Twitter / X, MIT — https://github.com/typefully/minimal-twitter
+SwiftUI e WebKit: frameworks Apple. Fontes, licenças e avisos do pássaro clássico e referências estão em ../THIRD_PARTY_NOTICES.md. O projeto é independente, sem afiliação ou endosso do Twitter/X.
