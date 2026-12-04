@@ -1,23 +1,21 @@
-# Twitter para iOS
+# Cliente Twitter para iOS
 
-Aplicativo pessoal para iPhone, com interface nativa SwiftUI e sessão do site X carregada em WKWebView.
+## Estado
 
-## Requisitos
+Protótipo inicial criado em SwiftUI + WKWebView. Ainda não foi compilado nem testado em um iPhone físico. O filtro de interface é experimental: o site pode mudar seletores, rótulos ou navegação sem aviso.
 
-- Nome exibido: Twitter.
-- Tema do sistema por padrão; opção interna para claro/escuro.
-- Feed Seguindo como padrão, com tentativa de ocultar a aba Para você.
-- Ocultar conteúdo promovido identificado pelo site.
-- Sem SDKs de publicidade, analytics ou rastreamento de terceiros.
-- Login realizado diretamente em x.com dentro do WebView. Não exportar cookies nem senha.
+## Requisitos de build
 
-## Estado atual
+- macOS com Xcode 16 ou posterior.
+- XcodeGen.
+- iPhone com iOS 16 ou posterior (a validação será feita no iPhone 14).
+- Conta Apple gratuita para assinatura de desenvolvimento pessoal.
 
-Este é um esqueleto inicial. Os seletores do site e a seleção automática da aba precisam ser testados em uma sessão real. Não considerar o filtro de anúncios ou o feed cronológico garantidos até validação no iPhone.
+O projeto não pode ser compilado nativamente no Windows com Xcode. O Windows pode ser usado para editar o código e para a etapa posterior de sideload, mas a assinatura iOS exige um ambiente Apple compatível.
 
-## Compilar
+## Gerar projeto Xcode
 
-A compilação iOS exige macOS com Xcode. No Mac:
+No Mac:
 
 ```sh
 brew install xcodegen
@@ -26,19 +24,37 @@ xcodegen generate
 open Twitter.xcodeproj
 ```
 
-No Xcode, selecionar o iPhone conectado, escolher uma equipe de assinatura pessoal e executar o projeto. A assinatura gratuita exige renovação periódica.
+No Xcode:
+1. Abrir o target Twitter.
+2. Em Signing & Capabilities, selecionar sua conta Apple em Team.
+3. Conectar o iPhone por USB e confiar no computador.
+4. Selecionar o iPhone como destino.
+5. Executar o target para instalar e validar.
 
-## Segurança e limitações
+## Sideload no Windows
 
-- A sessão fica no armazenamento padrão do WKWebView.
-- Não cole cookies, tokens ou senhas em issues, commits ou conversas.
-- O site pode mudar o HTML e quebrar os filtros.
-- A automação de interface e o uso de endpoints privados podem contrariar os termos do X. Este primeiro protótipo evita chamadas diretas a endpoints privados, mas continua sendo um cliente não oficial.
+Depois de termos um build assinado e um arquivo IPA válido, documentaremos o procedimento de instalação pelo Sideloadly ou AltStore. Não há IPA pronto neste estágio.
+
+## Segurança
+
+- Login acontece no domínio x.com dentro do WKWebView.
+- A sessão usa o armazenamento padrão do WebKit.
+- Não exportar cookies ou tokens de autenticação.
+- Nunca adicionar credenciais a arquivos do repositório.
+- O protótipo não contém SDK de publicidade, analytics ou rastreamento.
+
+## Pendências antes de considerar utilizável
+
+- Validar a seleção real de Seguindo em português e inglês.
+- Confirmar cronologia e comportamento de atualização.
+- Testar remoção de posts promovidos em diferentes formatos.
+- Tratar links externos, vídeos, imagens, respostas e navegação.
+- Incluir os arquivos de marca do pássaro azul com os avisos de licença e marca registrada.
+- Testar em iPhone 14 e corrigir problemas de layout/teclado.
+- Fazer build Release e validar instalação por sideload.
 
 ## Créditos
 
-- SwiftUI e WKWebView: Apple Developer Documentation — https://developer.apple.com/documentation/
-- Projeto de referência: Robin, de Billy Lo, licença MIT — https://github.com/billylo1/Robin
-- Minimal Theme for Twitter / X, licença MIT — https://github.com/typefully/minimal-twitter
-
-Este projeto é independente e não é afiliado, patrocinado ou endossado pelo Twitter/X.
+- SwiftUI e WebKit: Apple Developer Documentation — https://developer.apple.com/documentation/
+- Projeto de referência arquitetural: Robin, Billy Lo, MIT — https://github.com/billylo1/Robin
+- Minimal Theme for Twitter / X, MIT — https://github.com/typefully/minimal-twitter
