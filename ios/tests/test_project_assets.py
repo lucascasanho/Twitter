@@ -1,5 +1,4 @@
 import json
-import re
 import struct
 import unittest
 import zlib
@@ -65,7 +64,7 @@ class ProjectAssetTests(unittest.TestCase):
         self.assertRegex(spec, r"(?m)^        INFOPLIST_KEY_CFBundleDisplayName: Twitter$")
         self.assertRegex(spec, r"(?m)^        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon$")
         self.assertRegex(spec, r"(?m)^  Release: release$")
-        self.assertRegex(spec, r"(?m)^          SWIFT_OPTIMIZATION_LEVEL: "-O"$")
+        self.assertRegex(spec, r'(?m)^          SWIFT_OPTIMIZATION_LEVEL: "-O"$')
         self.assertIn("- path: Twitter", spec)
 
 
