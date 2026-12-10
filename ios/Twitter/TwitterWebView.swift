@@ -28,6 +28,9 @@ struct TwitterWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController = contentController
         configuration.websiteDataStore = .default()
+        // Require a user gesture for audio/video and prefer inline playback.
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.allowsInlineMediaPlayback = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.options = optionsScript

@@ -68,3 +68,7 @@ SwiftUI e WebKit são frameworks Apple. O pássaro clássico é uma adaptação 
 ## Versão 0.2.0
 
 Filtros locais de ofertas Premium, rótulos clássicos e preferência Seguindo na abertura/retorno à tela inicial. Não modifica o app oficial nem libera serviços pagos. Instruções de instalação e atualização: [Windows por USB](ios/INSTALL-WINDOWS.md). Os filtros residem em `ios/Twitter/ClassicPageScript.swift`. O código usa o site oficial, que realiza suas próprias comunicações de rede. Build e testes físicos precisam ser verificados.
+
+## 0.2.1
+
+Melhorias experimentais na detecção de anúncios rotulados PT/EN e nas células de feed recicladas; reprodução exige gesto pelo WebKit, com vídeo inline. Seleção de Seguindo limitada a uma tentativa por visita/reativação. Testes de DOM sintético em CI. A efetividade no X real precisa ser validada no iPhone.

@@ -29,6 +29,11 @@ jobs:
           python3 -c 'from pathlib import Path; s=Path("ios/Twitter/ClassicPageScript.swift").read_text(); Path("/tmp/classic-page.js").write_text(s.split(chr(35)+chr(34)*3,1)[1].split(chr(34)*3+chr(35),1)[0])'
           node --check /tmp/classic-page.js
 
+      - name: Test local DOM filters
+        run: |
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/twitter-dom" jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/twitter-dom/node_modules" node ios/tests/test_classic_dom.cjs
+
       - name: Generate Xcode project
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then

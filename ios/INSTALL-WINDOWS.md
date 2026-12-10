@@ -25,3 +25,7 @@ Edite somente a branch development. A versão de marketing está em ios/project.
 Não foi validado em iPhone. Filtros de DOM são heurísticos, não bloqueiam anúncios na rede nem garantem cobertura; não desbloqueiam Premium. Login/WebKit e políticas do X podem mudar. Notificações push nativas do X não estão implementadas.
 
 Referências: https://developer.apple.com/help/account/basics/about-your-developer-account/ ; https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/ ; https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows ; https://sideloadly.io/faq
+
+## Versão 0.2.1
+
+Atualização sobre o app instalado usando a mesma conta de assinatura e bundle ID; não apagar o X. Testar anúncios marcados em PT/EN, tweets orgânicos, rolagem sem abrir vídeos, reprodução por toque e Seguindo. As fixtures não representam o DOM real autenticado.
