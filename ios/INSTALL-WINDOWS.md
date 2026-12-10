@@ -1,0 +1,27 @@
+# Instalação privada no Windows por USB
+
+O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App Store, não é um binário modificado do X e precisa de assinatura Apple válida. O identificador fixo é `social.espelunca.twitter`; não use o identificador do X oficial. Não é necessário apagar o X. A sessão web é independente.
+
+1. Abra https://github.com/lucascasanho/Twitter/actions e escolha iOS Build. Execute Run workflow na branch development se necessário. Somente use um run verde correspondente ao commit desejado.
+2. Baixe o artefato Twitter-unsigned-iPhone e extraia o ZIP. Confira o SHA-256 do IPA com `Get-FileHash .\Twitter-unsigned.ipa -Algorithm SHA256` no PowerShell.
+3. O Dispositivos Apple para Windows permite reconhecer, sincronizar e copiar arquivos, mas não assina nem instala IPAs arbitrários. Não copie o IPA para a aba Arquivos esperando instalar.
+4. Para instalar por USB, use uma ferramenta de assinatura pessoal como https://sideloadly.io/ (terceiro, não é loja). Siga os pré-requisitos do fornecedor: versões desktop de iTunes/iCloud obtidas da Apple, não as versões Microsoft Store, se exigidas. Não instale drivers conflitantes. Não compartilhe a senha Apple com este projeto nem coloque credenciais no GitHub.
+5. Conecte o iPhone desbloqueado, confirme Confiar neste computador, abra Sideloadly, selecione o aparelho, carregue o IPA e use o modo Apple ID Sideload. Confira que o identificador final é distinto do X e permaneça com o mesmo identificador e Apple ID em futuras atualizações. Clique Start e siga as solicitações locais de autenticação.
+6. No iPhone, se solicitado, habilite Ajustes > Privacidade e Segurança > Modo de Desenvolvedor, reinicie e confirme. Se solicitado, confie no perfil em Ajustes > Geral > VPN e Gerenciamento de Dispositivo.
+7. Abra Twitter, autentique-se exclusivamente no site x.com e valide o checklist abaixo. Em conta Apple gratuita, normalmente é preciso renovar a assinatura em sete dias; o fornecedor oferece renovação automática quando configurada. A alternativa oficial é Xcode/Apple Configurator em macOS com provisioning apropriado.
+
+## Atualizações e rollback
+
+Edite somente a branch development. A versão de marketing está em ios/project.yml. Incremente versão/build em cada release, mantenha o bundle ID e o Apple ID de assinatura. Baixe o IPA do run verde e instale sobre o Twitter pessoal, nunca sobre o X. Guarde o ZIP de uma versão funcional, pois o artefato expira. Reinstalar uma versão anterior pode não preservar dados; faça backup conforme aplicável.
+
+## Checklist manual
+
+- Instalação lado a lado com X; ambos abrem; ícone e nome corretos.
+- Login, 2FA, sessão após reiniciar, mídia, teclado, links, tweets e retweets.
+- Seguindo na abertura fria e retorno à tela inicial; seleção manual respeitada; não interromper composer.
+- Filtros de promovidos, recomendações, Premium e termos clássicos ligados/desligados; posts orgânicos e discussões sobre Premium intactos.
+- Tema claro/escuro, erros de rede, iOS 16+ e iPhone real.
+
+Não foi validado em iPhone. Filtros de DOM são heurísticos, não bloqueiam anúncios na rede nem garantem cobertura; não desbloqueiam Premium. Login/WebKit e políticas do X podem mudar. Notificações push nativas do X não estão implementadas.
+
+Referências: https://developer.apple.com/help/account/basics/about-your-developer-account/ ; https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/ ; https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows ; https://sideloadly.io/faq

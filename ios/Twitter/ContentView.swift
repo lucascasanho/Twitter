@@ -4,6 +4,11 @@ struct ContentView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("filterPromoted") private var filterPromoted = true
     @AppStorage("filterRecommendations") private var filterRecommendations = true
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("hidePremium") private var hidePremium = true
+    @AppStorage("classicTerms") private var classicTerms = true
+    @State private var activationID = UUID()
+    @State private var wasBackgrounded = false
     @AppStorage("preferFollowing") private var preferFollowing = true
     @State private var refreshID = UUID()
     @State private var showingSettings = false
@@ -17,6 +22,9 @@ struct ContentView: View {
                     hidePromoted: filterPromoted,
                     hideRecommendations: filterRecommendations,
                     preferFollowing: preferFollowing,
+                    hidePremium: hidePremium,
+                    classicTerms: classicTerms,
+                    activationID: activationID,
                     isLoading: $isLoading,
                     loadError: $loadError
                 )
@@ -34,7 +42,7 @@ struct ContentView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "wifi.exclamationmark")
                             .font(.largeTitle)
-                        Text("Não foi possível carregar o X")
+                        Text("Não foi possível carregar o Twitter")
                             .font(.headline)
                         Text(loadError)
                             .font(.footnote)
@@ -76,6 +84,13 @@ struct ContentView: View {
                 }
             }
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background { wasBackgrounded = true }
+            if phase == .active && wasBackgrounded {
+                wasBackgrounded = false
+                activationID = UUID()
+            }
+        }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 Form {
@@ -90,7 +105,7 @@ struct ContentView: View {
 
                     Section("Feed") {
                         Toggle("Priorizar Seguindo", isOn: $preferFollowing)
-                        Text("Tenta abrir Seguindo ao carregar o feed; uma seleção manual de aba prevalece.")
+                        Text("Tenta abrir Seguindo ao iniciar ou voltar ao app na tela inicial; respeita a seleção manual durante o uso.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
@@ -98,6 +113,13 @@ struct ContentView: View {
                         Text("Filtro local experimental; pode não identificar todos os formatos de publicidade.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+
+                        Toggle("Ocultar ofertas do Premium", isOn: $hidePremium)
+                        Text("Oculta atalhos e módulos de assinatura reconhecidos. Não libera recursos pagos.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+
+                        Toggle("Termos clássicos (Tweet e Retweet)", isOn: $classicTerms)
 
                         Toggle("Ocultar recomendações", isOn: $filterRecommendations)
                         Text("Oculta apenas módulos identificados como sugestões de contas; não remove publicações comuns.")

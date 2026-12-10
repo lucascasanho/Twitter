@@ -5,6 +5,9 @@ struct TwitterWebView: UIViewRepresentable {
     let hidePromoted: Bool
     let hideRecommendations: Bool
     let preferFollowing: Bool
+    let hidePremium: Bool
+    let classicTerms: Bool
+    let activationID: UUID
     @Binding var isLoading: Bool
     @Binding var loadError: String?
 
@@ -16,7 +19,7 @@ struct TwitterWebView: UIViewRepresentable {
         let contentController = WKUserContentController()
         contentController.addUserScript(
             WKUserScript(
-                source: filterScript,
+                source: ClassicPageScript.source,
                 injectionTime: .atDocumentEnd,
                 forMainFrameOnly: true
             )
@@ -27,6 +30,8 @@ struct TwitterWebView: UIViewRepresentable {
         configuration.websiteDataStore = .default()
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        context.coordinator.options = optionsScript
+        context.coordinator.activationID = activationID
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
@@ -41,101 +46,33 @@ struct TwitterWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        let settingsScript = """
-        const options = {
-          hidePromoted: \(hidePromoted ? "true" : "false"),
-          hideRecommendations: \(hideRecommendations ? "true" : "false"),
-          preferFollowing: \(preferFollowing ? "true" : "false")
-        };
-        if (!window.__TWITTER_FILTER_OPTIONS__?.preferFollowing && options.preferFollowing) {
-          window.__TWITTER_USER_SELECTED_FEED__ = false;
-        }
-        window.__TWITTER_FILTER_OPTIONS__ = options;
-        window.__TWITTER_APPLY_FILTERS__?.();
+    private var optionsScript: String {
         """
-        webView.evaluateJavaScript(settingsScript) { _, error in
-            if let error {
-                NSLog("Failed to update timeline filters: %@", error.localizedDescription)
-            }
-        }
+        {hidePromoted: \(hidePromoted), hideRecommendations: \(hideRecommendations),
+         hidePremium: \(hidePremium), preferFollowing: \(preferFollowing), classicTerms: \(classicTerms)}
+        """
     }
 
-    private var filterScript: String {
-        let promoted = hidePromoted ? "true" : "false"
-        let recommendations = hideRecommendations ? "true" : "false"
-        let followingPreference = preferFollowing ? "true" : "false"
-
-        return #"""
-        (() => {
-          if (window.__TWITTER_PERSONAL_CLIENT__) return;
-          window.__TWITTER_PERSONAL_CLIENT__ = true;
-          window.__TWITTER_FILTER_OPTIONS__ = {
-            hidePromoted: \#(promoted),
-            hideRecommendations: \#(recommendations),
-            preferFollowing: \#(followingPreference)
-          };
-          window.__TWITTER_USER_SELECTED_FEED__ = false;
-
-          const style = document.createElement('style');
-          style.id = 'twitter-personal-filter';
-          (document.head || document.documentElement).appendChild(style);
-
-          const normalize = value => (value || '').replace(/\s+/g, ' ').trim().toLowerCase();
-
-          function selectFollowing() {
-            const tabs = Array.from(document.querySelectorAll('[role="tab"], a[href="/home"]'));
-            const following = tabs.find(element => {
-              const label = normalize(element.innerText || element.getAttribute('aria-label'));
-              return label === 'following' || label === 'seguindo';
-            });
-
-            if (!following || following.getAttribute('aria-selected') === 'true') return;
-            if (window.__TWITTER_USER_SELECTED_FEED__) return;
-
-            const now = Date.now();
-            const lastClick = window.__TWITTER_FOLLOWING_CLICKED_AT__ || 0;
-            if (now - lastClick > 4000) {
-              window.__TWITTER_FOLLOWING_CLICKED_AT__ = now;
-              following.click();
-            }
-          }
-
-          document.addEventListener('click', event => {
-            if (!event.isTrusted || !(event.target instanceof Element)) return;
-            const tab = event.target.closest('[role="tab"], a[href="/home"]');
-            if (!tab) return;
-            const label = normalize(tab.innerText || tab.getAttribute('aria-label'));
-            if (label === 'for you' || label === 'para você' || label === 'following' || label === 'seguindo') {
-              window.__TWITTER_USER_SELECTED_FEED__ = true;
-            }
-          }, true);
-
-          function applyFilters() {
-            const options = window.__TWITTER_FILTER_OPTIONS__ || {};
-            style.textContent = [
-              options.hidePromoted
-                ? '[data-testid="placementTracking"], [data-testid="promotedTweet"], [data-testid="PromotedTweet"] { display:none !important; }'
-                : '',
-              options.hideRecommendations
-                ? '[data-testid="whoToFollow"] { display:none !important; }'
-                : ''
-            ].filter(Boolean).join('\n');
-
-            if (options.preferFollowing) selectFollowing();
-          }
-
-          window.__TWITTER_APPLY_FILTERS__ = applyFilters;
-          applyFilters();
-          new MutationObserver(applyFilters).observe(document.documentElement, {
-            childList: true,
-            subtree: true
-          });
-        })();
-        """#
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let reset = context.coordinator.activationID != activationID
+        let changed = context.coordinator.options != optionsScript
+        context.coordinator.activationID = activationID
+        context.coordinator.options = optionsScript
+        if reset || changed {
+            context.coordinator.applyOptions(to: webView, reset: reset)
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
+        var options = "{}"
+        var activationID: UUID?
+
+        func applyOptions(to webView: WKWebView, reset: Bool = false) {
+            guard let url = webView.url, url.scheme == "https", let host = url.host,
+                  ["x.com", "twitter.com", "www.x.com", "www.twitter.com"].contains(host) else { return }
+            webView.evaluateJavaScript("window.__TWITTER_CLASSIC__?.update(\(options), \(reset));", completionHandler: nil)
+        }
+
         private let isLoading: Binding<Bool>
         private let loadError: Binding<String?>
 
@@ -150,6 +87,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applyOptions(to: webView)
             isLoading.wrappedValue = false
             loadError.wrappedValue = nil
         }

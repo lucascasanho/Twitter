@@ -48,7 +48,7 @@ O login ocorre dentro do site carregado no WebKit. O aplicativo não pede senha,
 - Instale XcodeGen com Homebrew, execute xcodegen generate dentro de ios e abra o Twitter.xcodeproj gerado.
 - No Xcode, selecione o target Twitter, configure Signing & Capabilities com uma conta Apple, conecte o iPhone e execute o app.
 - Para simulador iPhone 14, em ios execute xcodebuild -project Twitter.xcodeproj -scheme Twitter -destination 'platform=iOS Simulator,name=iPhone 14' build.
-- Instalação física exige assinatura/provisioning Apple. Conta pessoal gratuita pode ter limites e expiração periódica; confirme as regras atuais no Xcode/Apple. Não há IPA pronto ou distribuição pela App Store.
+- Instalação física exige assinatura/provisioning Apple. Conta pessoal gratuita pode ter limites e expiração periódica; confirme as regras atuais no Xcode/Apple. O workflow foi configurado para gerar um IPA sem assinatura; não há distribuição pela App Store.
 
 
 Este ambiente não dispõe de Xcode; compilação, assinatura, instalação e validação no iPhone 14 precisam ser feitas em macOS. O procedimento detalhado está em ios/README.md.
@@ -57,10 +57,14 @@ Este ambiente não dispõe de Xcode; compilação, assinatura, instalação e va
 ## Funcionalidades e limitações conhecidas
 
 
-A interface do site dentro do WebView é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são implementações nativas verificadas. Teste login e sessão após reiniciar, tema e filtros, seleção de feed em português/inglês, atualização, navegação, teclado e erros de rede antes do uso diário. Esses testes ainda não foram executados; não há testes automatizados de UI neste estágio. O recurso do pássaro está no cabeçalho; o conjunto de ícone AppIcon ainda não foi configurado e precisa ser criado antes de distribuir uma build com identidade completa.
+A interface do site dentro do WebView é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são implementações nativas verificadas. Teste login e sessão após reiniciar, tema e filtros, seleção de feed em português/inglês, atualização, navegação, teclado e erros de rede antes do uso diário. Esses testes ainda não foram executados; não há testes automatizados de UI neste estágio. O pássaro está no cabeçalho e existe um AppIcon no catálogo de recursos.
 
 
 ## Recursos, fontes e licenças
 
 
 SwiftUI e WebKit são frameworks Apple. O pássaro clássico é uma adaptação azul do SVG oficial descrito em THIRD_PARTY_NOTICES.md e permanece um ativo de marca. Robin (MIT) e Minimal Theme (MIT) são referências arquiteturais, sem código copiado. Consulte THIRD_PARTY_NOTICES.md para fontes, licenças e avisos.
+
+## Versão 0.2.0
+
+Filtros locais de ofertas Premium, rótulos clássicos e preferência Seguindo na abertura/retorno à tela inicial. Não modifica o app oficial nem libera serviços pagos. Instruções de instalação e atualização: [Windows por USB](ios/INSTALL-WINDOWS.md). Os filtros residem em `ios/Twitter/ClassicPageScript.swift`. O código usa o site oficial, que realiza suas próprias comunicações de rede. Build e testes físicos precisam ser verificados.

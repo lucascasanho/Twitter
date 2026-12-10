@@ -9,7 +9,7 @@ Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter
 - TwitterWebView encapsula WKWebView, usa WKWebsiteDataStore padrão para preservar a sessão e injeta filtros locais configuráveis no documento principal.
 - A preferência por Seguindo tenta selecionar essa aba, respeitando a seleção manual do usuário. Os seletores DOM são experimentais e sujeitos a mudanças.
 - A interface carregada pelo site é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são funcionalidades nativas validadas pelo projeto.
-- O pássaro é usado apenas no cabeçalho; o conjunto de ícone AppIcon ainda não está configurado.
+- O pássaro está no cabeçalho e o AppIcon está no catálogo de recursos.
 
 ## Avaliação técnica da integração
 
@@ -39,7 +39,7 @@ O login ocorre dentro do site no WKWebView. O app não solicita senha, cookies o
 4. Para simulador iPhone 14, em ios execute <code>xcodebuild -project Twitter.xcodeproj -scheme Twitter -destination 'platform=iOS Simulator,name=iPhone 14' build</code>.
 5. Para instalar no iPhone, conecte e confie no aparelho, escolha-o como destino e execute o app no Xcode. A instalação requer assinatura/provisioning Apple; contas gratuitas podem impor limites e expiração periódica, sujeitos às regras atuais da Apple.
 
-Não há IPA pronto. Xcode, assinatura e validação física exigem macOS; não foram executados neste ambiente Linux.
+O workflow está configurado para produzir IPA sem assinatura; veja [instalação Windows](INSTALL-WINDOWS.md). Xcode, assinatura e validação física exigem macOS; não foram executados neste ambiente Linux.
 
 ## Validação pendente
 
@@ -48,3 +48,7 @@ No macOS, gerar o projeto, compilar para simulador, instalar no iPhone 14 e veri
 ## Créditos
 
 SwiftUI e WebKit: frameworks Apple. Fontes, licenças e avisos do pássaro clássico e referências estão em ../THIRD_PARTY_NOTICES.md. O projeto é independente, sem afiliação ou endosso do Twitter/X.
+
+## Manutenção
+
+ClassicPageScript.swift centraliza as regras DOM experimentais. Não altere o bundle ID. O filtro Premium oculta apenas ofertas identificadas e não concede recursos pagos. O app tenta selecionar Seguindo no retorno à tela inicial sem interromper diálogos ou composição. Veja o checklist em INSTALL-WINDOWS.md.
