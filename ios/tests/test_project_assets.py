@@ -61,7 +61,7 @@ class ProjectAssetTests(unittest.TestCase):
         spec = (ROOT / "ios" / "project.yml").read_text(encoding="utf-8")
         self.assertRegex(spec, r"(?m)^  bundleIdPrefix: social\.espelunca$")
         self.assertRegex(spec, r"(?m)^        PRODUCT_BUNDLE_IDENTIFIER: social\.espelunca\.twitter$")
-        self.assertRegex(spec, r"(?m)^        INFOPLIST_KEY_CFBundleDisplayName: Twitter$")
+        self.assertRegex(spec, r"(?m)^    INFOPLIST_KEY_CFBundleDisplayName: Twitter$")
         self.assertRegex(spec, r"(?m)^        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon$")
         self.assertRegex(spec, r"(?m)^  Release: release$")
         self.assertRegex(spec, r'(?m)^          SWIFT_OPTIMIZATION_LEVEL: "-O"$')
