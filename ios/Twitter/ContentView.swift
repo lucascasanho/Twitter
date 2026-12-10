@@ -8,6 +8,8 @@ struct ContentView: View {
     @AppStorage("hidePremium") private var hidePremium = true
     @AppStorage("classicTerms") private var classicTerms = true
     @State private var activationID = UUID()
+    @State private var diagnosticID = UUID()
+    @State private var diagnosticText = "Toque para verificar o filtro na página atual."
     @State private var wasBackgrounded = false
     @AppStorage("preferFollowing") private var preferFollowing = true
     @State private var refreshID = UUID()
@@ -25,6 +27,8 @@ struct ContentView: View {
                     hidePremium: hidePremium,
                     classicTerms: classicTerms,
                     activationID: activationID,
+                    diagnosticID: diagnosticID,
+                    diagnosticText: $diagnosticText,
                     isLoading: $isLoading,
                     loadError: $loadError
                 )
@@ -123,6 +127,16 @@ struct ContentView: View {
 
                         Toggle("Ocultar recomendações", isOn: $filterRecommendations)
                         Text("Oculta apenas módulos identificados como sugestões de contas; não remove publicações comuns.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Section("Diagnóstico de anúncios") {
+                        Button("Verificar filtro agora") { diagnosticID = UUID() }
+                        Text(diagnosticText)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                        Text("Apenas contagens da página atual; nenhum texto de tweet, nome, link ou credencial é coletado.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

@@ -8,11 +8,13 @@ struct TwitterWebView: UIViewRepresentable {
     let hidePremium: Bool
     let classicTerms: Bool
     let activationID: UUID
+    let diagnosticID: UUID
+    @Binding var diagnosticText: String
     @Binding var isLoading: Bool
     @Binding var loadError: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading, loadError: $loadError)
+        Coordinator(isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -35,6 +37,7 @@ struct TwitterWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.options = optionsScript
         context.coordinator.activationID = activationID
+        context.coordinator.diagnosticID = diagnosticID
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
@@ -61,6 +64,10 @@ struct TwitterWebView: UIViewRepresentable {
         let changed = context.coordinator.options != optionsScript
         context.coordinator.activationID = activationID
         context.coordinator.options = optionsScript
+        if context.coordinator.diagnosticID != diagnosticID {
+            context.coordinator.diagnosticID = diagnosticID
+            context.coordinator.readDiagnostic(from: webView)
+        }
         if reset || changed {
             context.coordinator.applyOptions(to: webView, reset: reset)
         }
@@ -69,6 +76,21 @@ struct TwitterWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var options = "{}"
         var activationID: UUID?
+        var diagnosticID: UUID?
+        private let diagnosticText: Binding<String>
+
+        func readDiagnostic(from webView: WKWebView) {
+            guard let url = webView.url, url.scheme == "https", let host = url.host,
+                  ["x.com", "twitter.com", "www.x.com", "www.twitter.com"].contains(host) else {
+                DispatchQueue.main.async { self.diagnosticText.wrappedValue = "Abra primeiro a timeline do X." }
+                return
+            }
+            webView.evaluateJavaScript("window.__TWITTER_CLASSIC__?.diagnostic() ?? 'Filtro não inicializado'") { value, error in
+                DispatchQueue.main.async {
+                    self.diagnosticText.wrappedValue = error == nil ? String((value as? String ?? "Sem diagnóstico").prefix(500)) : "Não foi possível consultar o filtro."
+                }
+            }
+        }
 
         func applyOptions(to webView: WKWebView, reset: Bool = false) {
             guard let url = webView.url, url.scheme == "https", let host = url.host,
@@ -79,7 +101,8 @@ struct TwitterWebView: UIViewRepresentable {
         private let isLoading: Binding<Bool>
         private let loadError: Binding<String?>
 
-        init(isLoading: Binding<Bool>, loadError: Binding<String?>) {
+        init(isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+            self.diagnosticText = diagnosticText
             self.isLoading = isLoading
             self.loadError = loadError
         }

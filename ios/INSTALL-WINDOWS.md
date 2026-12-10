@@ -29,3 +29,7 @@ Referências: https://developer.apple.com/help/account/basics/about-your-develop
 ## Versão 0.2.1
 
 Atualização sobre o app instalado usando a mesma conta de assinatura e bundle ID; não apagar o X. Testar anúncios marcados em PT/EN, tweets orgânicos, rolagem sem abrir vídeos, reprodução por toque e Seguindo. As fixtures não representam o DOM real autenticado.
+
+## 0.2.2
+
+Atualize mantendo a mesma conta de assinatura e bundle ID. Se um anúncio persistir, sem rolar a timeline abra Configurações → Diagnóstico de anúncios → Verificar filtro agora; registre as contagens e uma captura do anúncio (oculte dados pessoais). Nenhum relatório é transmitido automaticamente.

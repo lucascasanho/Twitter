@@ -72,3 +72,7 @@ Filtros locais de ofertas Premium, rótulos clássicos e preferência Seguindo n
 ## 0.2.1
 
 Melhorias experimentais na detecção de anúncios rotulados PT/EN e nas células de feed recicladas; reprodução exige gesto pelo WebKit, com vídeo inline. Seleção de Seguindo limitada a uma tentativa por visita/reativação. Testes de DOM sintético em CI. A efetividade no X real precisa ser validada no iPhone.
+
+## 0.2.2
+
+Amplia detecção local de anúncios com rodapés PT/EN, ícones e marcadores disclosure. Configurações → Diagnóstico de anúncios mostra contagens da tela atual. Filtros não garantem remover todos os formatos; sem API direta nem captura de credenciais.

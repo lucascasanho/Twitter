@@ -16,10 +16,12 @@ enum ClassicPageScript {
   style.id = 'twitter-classic-local';
   (document.head || document.documentElement).appendChild(style);
   let scheduled = false, lastPath = '', manual = false, attempted = false;
-  const adMarker = '[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"]';
+  const adMarker = '[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"],[class*="data-ad-disclosure"],[data-ad-disclosure],svg[data-icon="icon-promoted-square-fill"],[href="#icon-promoted-square-fill"],[href="#icon-promoted-square"]';
   const tweetSelector = 'article[data-testid="tweet"],article[role="article"],article';
   const cellSelector = 'li[data-index],[data-testid="cellInnerDiv"]';
   const contentSelector = '[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserName"],[data-testid="card.wrapper"],[data-testid="quoteTweet"],[data-testid="tweetPhoto"],[data-testid="videoPlayer"],[contenteditable],textarea,input,a,[role="link"],[role="button"],button,[role="group"],[data-testid="socialContext"]';
+  const protectedContent = '[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserName"],[data-testid="quoteTweet"],[contenteditable],textarea,input,[data-testid="socialContext"]';
+  const footerLabel = /^(?:ad|advertisement|sponsored|promoted|anúncio|anuncio|publicidade|patrocinado|patrocinada|promovido|promovida)\s+(?:from|by|de|do|da|por)\s+\S/;
   const adLabels = new Set(['ad','ads','promoted','sponsored','advertisement','anúncio','anuncio','publicidade','promovido','promovida','patrocinado','patrocinada']);
   const isHome = () => /^\/home\/?$/.test(location.pathname);
   const isAuth = () => /^\/(i\/flow|login|signup|account\/access)(\/|$)/.test(location.pathname);
@@ -49,45 +51,70 @@ enum ClassicPageScript {
       }
     }
   }
-  function adTarget(article) {
-    const cell = article.closest(cellSelector);
-    if (!cell) return article;
-    // A recycled or grouped cell must not hide unrelated tweets.
-    return cell.querySelectorAll(tweetSelector).length === 1 ? cell : article;
+  const metrics = { articles:0, cells:0, markers:0, labels:0, footer:0, hidden:0 };
+  function eligible(el, article) {
+    if (el.closest(protectedContent)) return false;
+    const owner = el.closest(tweetSelector);
+    return !owner || owner === article;
   }
-  function isAd(article) {
-    if (article.matches(adMarker) || article.querySelector(adMarker)) return true;
+  function primaryArticles(cell) {
+    return Array.from(cell.querySelectorAll(tweetSelector)).filter(el => !el.parentElement?.closest(tweetSelector));
+  }
+  function adTarget(article) {
+    const outer = article.closest('li[data-index]');
+    if (outer && primaryArticles(outer).length === 1) return outer;
+    const cell = article.closest('[data-testid="cellInnerDiv"]');
+    return cell && primaryArticles(cell).length === 1 ? cell : article;
+  }
+  function classify(article) {
     const cell = adTarget(article);
-    if (cell !== article && (cell.matches(adMarker) || cell.querySelector(adMarker))) return true;
-    // UI label only: do not match text inside posts, quoted cards, profiles,
-    // links, social context, or controls. Match exact localized labels.
-    for (const el of article.querySelectorAll('span,div[dir="ltr"],[aria-label]')) {
-      if (el.closest(contentSelector) || el.closest('article') !== article) continue;
-      const text = el.children.length === 0 ? norm(el.textContent) : '';
-      const aria = norm(el.getAttribute('aria-label'));
-      if (!adLabels.has(text) && !adLabels.has(aria)) continue;
-      // Ignore bare labels outside a tweet header/metadata region when a
-      // tweet body is present. The badge can precede or follow username.
-      const body = article.querySelector('[data-testid="tweetText"]');
-      if (body && !(el.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      return true;
+    for (const el of [cell,...cell.querySelectorAll(adMarker)]) {
+      if (el.matches(adMarker) && eligible(el,article)) return 'markers';
     }
-    return false;
+    for (const el of cell.querySelectorAll('span,div,[aria-label],a,button')) {
+      if (!eligible(el,article)) continue;
+      const leaf = el.children.length === 0;
+      const aria = norm(el.getAttribute('aria-label'));
+      const link = el.closest('a,[role="link"]');
+      const disclosureLink = link && (link.getAttribute('target') === '_blank' || link.classList.contains('x-link'));
+      if (disclosureLink && (leaf || el === link)) {
+        const raw = norm(el.textContent);
+        if ((raw.length <= 180 && footerLabel.test(raw)) || (aria.length <= 180 && footerLabel.test(aria))) return 'footer';
+      }
+      if (el.closest(contentSelector)) continue;
+      if ((leaf && adLabels.has(norm(el.textContent))) || adLabels.has(aria)) return 'labels';
+    }
+    return null;
   }
   function filterAds() {
     const hidden = new Set();
-    if (opt.hidePromoted && !isAuth()) {
-      document.querySelectorAll(tweetSelector).forEach(article => {
-        if (isAd(article)) hidden.add(adTarget(article));
-      });
+    const articles = Array.from(document.querySelectorAll(tweetSelector)).filter(el => !el.parentElement?.closest(tweetSelector));
+    const cells = Array.from(document.querySelectorAll(cellSelector));
+    Object.assign(metrics,{articles:articles.length,cells:cells.length,markers:0,labels:0,footer:0,hidden:0});
+    if (!isAuth()) {
+      for (const article of articles) {
+        const kind = classify(article);
+        if (kind) {
+          metrics[kind]++;
+          if (opt.hidePromoted) hidden.add(adTarget(article));
+        }
+      }
+      for (const cell of cells) {
+        if (cell.querySelector(tweetSelector) || cell.closest(tweetSelector)) continue;
+        const marker = Array.from(cell.querySelectorAll(adMarker)).find(el => !el.closest(protectedContent));
+        if (marker) {
+          metrics.markers++;
+          if (opt.hidePromoted) hidden.add(cell);
+        }
+      }
     }
-    // Reconcile each pass: X virtualizes/reuses cells, so stale flags must go.
     document.querySelectorAll('[data-classic-ad-hidden]').forEach(el => {
       if (!hidden.has(el)) el.removeAttribute('data-classic-ad-hidden');
     });
     hidden.forEach(el => {
       if (!el.hasAttribute('data-classic-ad-hidden')) el.setAttribute('data-classic-ad-hidden','1');
     });
+    metrics.hidden = hidden.size;
   }
   function configureVideos() {
     document.querySelectorAll('video').forEach(video => {
@@ -139,13 +166,16 @@ enum ClassicPageScript {
     if (tab && (following.has(tabLabel(tab)) || forYou.has(tabLabel(tab)))) manual = true;
   }, true);
   window.__TWITTER_CLASSIC__ = {
+    diagnostic() {
+      return ['Filtro 0.2.2: ativo','Ocultar anúncios: '+(opt.hidePromoted?'sim':'não'),'Publicações no DOM: '+metrics.articles,'Células: '+metrics.cells,'Marcadores: '+metrics.markers,'Rótulos: '+metrics.labels,'Rodapés: '+metrics.footer,'Ocultos nesta tela: '+metrics.hidden].join('\n');
+    },
     update(next, reset) {
       Object.assign(opt,next);
       if (reset) { manual = false; attempted = false; }
       schedule();
     }
   };
-  new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline']});
+  new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target']});
   window.addEventListener('popstate',schedule);
   schedule();
 })();
