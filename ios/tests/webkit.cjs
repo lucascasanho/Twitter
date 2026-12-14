@@ -71,6 +71,23 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
     assert.equal(await page.innerText('[contenteditable]'),'Olá, mundo!');
     assert.equal(await page.evaluate(()=>window.classicReview.apply(window.request.id,'overwrite')),false);
     assert.equal(await page.inputValue('#unrelated'),'');
+    assert.equal(await page.evaluate(()=>window.classicReview.undo()),true);
+    assert.equal(await page.innerText('[contenteditable]'),'Ola mundo');
+    await page.evaluate(()=>{
+      document.body.insertAdjacentHTML('beforeend','<div data-testid="toolBar"><button id="image" aria-label="Generate image">Grok</button><img id="attachment"></div>');
+      window.images=0;
+      document.querySelector('#image').onclick=()=>window.images++;
+    });
+    await page.locator('#image').tap();
+    assert.deepEqual(await page.evaluate(()=>[window.request.menu,window.images]),[true,0]);
+    assert.equal(await page.evaluate(()=>window.classicReview.image()),true);
+    assert.equal(await page.evaluate(()=>window.images),1);
+    await page.evaluate(()=>{
+      window.pendingReview=window.classicReview.take();
+      document.querySelector('[contenteditable]').innerText='Mudou';
+    });
+    assert.equal(await page.evaluate(()=>window.classicReview.apply(pendingReview.id,'Substituir')),false);
+    assert.equal(await page.locator('#attachment').count(),1);
     await page.evaluate(()=>{
       document.body.innerHTML = '<article><div style="height:160px" data-testid="videoPlayer"><video src="blob:example" poster="https://pbs.twimg.com/ext_tw_video_thumb/987/pu/img/test.jpg"></video></div></article>';
       window.performance.getEntriesByType = ()=>[

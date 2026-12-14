@@ -231,6 +231,7 @@ struct TwitterWebView: UIViewRepresentable {
             }
             if message.name == "review", let webView, let ready = body["ready"] as? Bool {
                 review.bind(webView, ready: ready)
+                if body["menu"] as? Bool == true { review.menu = true }
                 return
             }
             guard !settings.wrappedValue, !downloads.presented, !review.presented else { return }

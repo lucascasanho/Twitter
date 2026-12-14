@@ -102,14 +102,19 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if review.ready && !isLoading && loadError == nil {
+                HStack {
                 Button { review.capture() } label: {
-                    Label("Revisar texto", systemImage: "text.badge.checkmark")
+                    Label("Revisar com Grok", systemImage: "pencil")
                         .font(.subheadline.bold())
                         .padding(.horizontal, 18)
                         .frame(minHeight: 44)
                         .background(Color.accentColor.opacity(0.12), in: Capsule())
                 }
-                .accessibilityHint("Cria um rascunho corrigido sem publicar")
+                .accessibilityHint("Abre a revisão sem enviar o texto")
+                if review.canUndo {
+                    Button("Desfazer") { review.undo() }
+                }
+                }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
                 .background(.bar)
@@ -140,6 +145,14 @@ struct ContentView: View {
         .sheet(isPresented: $review.presented, onDismiss: review.clear) {
             TweetReview(model: review)
         }
+        .confirmationDialog("Grok", isPresented: $review.menu) {
+            Button("Gerar imagem") { review.image() }
+            Button("Melhore seu tweet com o Grok") { review.capture() }.disabled(!review.ready)
+            Button("Cancelar", role: .cancel) {}
+        }
+        .alert("Compositor", isPresented: $review.showNotice) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(review.notice) }
         .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
             DownloadView(model: downloads)
         }

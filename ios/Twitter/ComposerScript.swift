@@ -6,7 +6,7 @@ enum ComposerScript {
   const blocked = () => /^\/(?:i\/flow|i\/chat|i\/grok|messages|login|signup|account|settings)(?:\/|$)/.test(location.pathname);
   const scope = '[data-testid^="tweetTextarea_"]';
   const editorSelector = '[contenteditable="true"],textarea';
-  let pending, lastEditor, shown = false;
+  let pending, lastEditor, shown = false, undo, imageButton;
   const text = el => el.matches('textarea') ? el.value : el.innerText;
   function editor() {
     if (blocked()) return null;
@@ -36,8 +36,25 @@ enum ComposerScript {
       window.webkit.messageHandlers.review.postMessage({ready});
     }
   }
-  // The native button stays above the keyboard, outside the image tools and
-  // Draft.js. The draft leaves the editor only on a native button tap.
+  function imageControl(button) {
+    if (!button?.isConnected || blocked() || !button.closest('[data-testid="toolBar"],[role="toolbar"]') ||
+        button.closest('article,[data-testid="DMComposer"],[hidden]') || button.disabled ||
+        button.matches('[aria-disabled=true],[data-testid=tweetButton],[data-testid=tweetButtonInline]')) return false;
+    const label=(button.getAttribute('aria-label') || button.title || button.innerText || '').trim();
+    return /^(?:grok|gerar imagem(?: com (?:o )?grok)?|generate (?:an )?image(?: with grok)?|create image|criar imagem)$/i.test(label) ||
+      /^(?:grokButton|grokImageButton|grokImgGen|grokImageGeneration|generateImageButton)$/i.test(button.dataset.testid);
+  }
+  document.addEventListener('click',event=>{
+    if (!event.isTrusted || !window.webkit?.messageHandlers?.review) return;
+    const button=event.target.closest?.('button,[role=button]');
+    if (!imageControl(button)) return;
+    const field=editor();
+    if (!field || field.closest('[role=dialog]')!==button.closest('[role=dialog]')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    imageButton=button;
+    window.webkit.messageHandlers.review.postMessage({menu:true,ready:!!text(field).trim()});
+  },true);
   window.classicReview = {take() {
     const el = editor();
     if (!el) return null;
@@ -46,9 +63,19 @@ enum ComposerScript {
     const id = crypto.randomUUID();
     pending = {el,original,id,path:location.pathname};
     return {id,original};
+  }, image() {
+    const button=imageButton;
+    imageButton=null;
+    if (!imageControl(button)) return false;
+    button.click();
+    return true;
+  }, async undo() {
+    if (!undo || undo.path!==location.pathname || editor()!==undo.el || text(undo.el)!==undo.original) return false;
+    pending=undo;
+    return await window.classicReview.apply(undo.id,undo.restore);
   }, async apply(id,value) {
     if (!pending || pending.id !== id || pending.path !== location.pathname) return false;
-    const {el,original} = pending;
+    const {el,original,restore} = pending;
     const valid = node => node.isConnected && !blocked() && node.matches(editorSelector) &&
       (node.closest(scope) || node.querySelector(scope)) && !node.closest('[hidden],[aria-hidden=true]');
     if (!valid(el) || text(el) !== original || !value.trim()) return false;
@@ -71,7 +98,10 @@ enum ComposerScript {
       if (el.dispatchEvent(paste) && text(el) === original) document.execCommand('insertText',false,value);
     }
     await new Promise(resolve=>setTimeout(resolve,200));
-    return valid(el) && text(el).replace(/\u00a0/g,' ') === value.replace(/\u00a0/g,' ');
+    if (!valid(el) || text(el).replace(/\u00a0/g,' ') !== value.replace(/\u00a0/g,' ')) return false;
+    undo=restore ? null : {el,id,original:text(el),restore:original,path:location.pathname};
+    pending=null;
+    return true;
   }, cancel(id) { if (pending?.id === id) pending = null; }};
   let scheduled;
   function schedule() {
