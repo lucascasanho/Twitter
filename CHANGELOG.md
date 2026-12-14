@@ -1,0 +1,23 @@
+# Histórico de versões
+
+## 0.3.0 · build 6
+
+- Os filtros passam a retirar entradas comerciais e intervalos de vídeo reconhecidos dos dados recebidos pelo site. A etapa visual trata rótulos, células recicladas, atalhos Ads e ofertas Premium.
+- Termos clássicos em português e inglês para ações, contadores, avisos e acessibilidade. As preferências, o tema e o diagnóstico local continuam disponíveis.
+- Remoção da barra superior nativa. Atualização por gesto e acesso às configurações pelo menu lateral ou dois toques de dois dedos.
+- Download com confirmação, progresso, cancelamento e saída para Fotos, Arquivos ou compartilhamento. MP4 direto, HLS fMP4 compatível, GIF original ou conversão local com AVFoundation e ImageIO.
+- Testes de dados e DOM, integração opcional em WebKit, amostras audiovisuais sintéticas e verificações macOS. Identificador e ícone preservados. Configuração de iPhone aplicada diretamente ao target.
+
+A cobertura depende dos formatos que o site entrega ao WebKit. Anúncios já incorporados à imagem do vídeo, transmissões ao vivo, conteúdo protegido e mídias sem uma origem compatível permanecem fora do suporte. A versão não acrescenta push nativo. Validação com sessão real e instalação assinada pendentes.
+
+## 0.2.2
+
+Diagnóstico local, rótulos em rodapés e marcadores de publicidade.
+
+## 0.2.1
+
+Tratamento de células reutilizadas, preferência Seguindo e reprodução por gesto.
+
+## 0.2.0
+
+Termos clássicos, opções de Premium e workflow de IPA sem assinatura.

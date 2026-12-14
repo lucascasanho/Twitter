@@ -4,6 +4,12 @@
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
 
+## Versão 0.3.0
+
+Puxe para atualizar. Abra as configurações no menu lateral ou com dois toques de dois dedos. Para baixar uma mídia reconhecida, use o menu do tweet, mantenha a mídia pressionada ou toque em **Baixar mídia** no player do site. Confirme no painel nativo e escolha Fotos, Arquivos ou Compartilhar. Use somente conteúdo que tenha permissão para salvar.
+
+Consulte [mudanças e limites](CHANGELOG.md), [testes e manutenção](AGENTS.md) e [instalação privada no Windows](ios/INSTALL-WINDOWS.md). O IPA do Actions requer assinatura pessoal.
+
 ## Estado atual
 
 
@@ -15,7 +21,7 @@ O aplicativo abre x.com/home em WKWebView, mantém a sessão no armazenamento pa
 
 - SwiftUI implementa a interface, as configurações persistidas e os estados de carregamento/erro.
 - TwitterWebView encapsula WKWebView e preserva a sessão no WKWebsiteDataStore padrão.
-- Um script local inspeciona o DOM renderizado para aplicar filtros configuráveis. Não acessa endpoints privados, não exporta credenciais e não envia dados a um servidor deste projeto.
+- Scripts locais filtram as respostas já solicitadas pelo site e o DOM renderizado. O download nativo, confirmado pelo usuário, aceita somente mídia do CDN do Twitter. Não acessa endpoints privados, não exporta credenciais e não envia dados a um servidor deste projeto.
 - XcodeGen gera o projeto a partir de ios/project.yml.
 
 
@@ -51,13 +57,13 @@ O login ocorre dentro do site carregado no WebKit. O aplicativo não pede senha,
 - Instalação física exige assinatura/provisioning Apple. Conta pessoal gratuita pode ter limites e expiração periódica; confirme as regras atuais no Xcode/Apple. O workflow foi configurado para gerar um IPA sem assinatura; não há distribuição pela App Store.
 
 
-Este ambiente não dispõe de Xcode; compilação, assinatura, instalação e validação no iPhone 14 precisam ser feitas em macOS. O procedimento detalhado está em ios/README.md.
+O GitHub Actions compila no macOS. A instalação no iPhone 14 exige assinatura pessoal. O procedimento detalhado está em ios/README.md.
 
 
 ## Funcionalidades e limitações conhecidas
 
 
-A interface do site dentro do WebView é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são implementações nativas verificadas. Teste login e sessão após reiniciar, tema e filtros, seleção de feed em português/inglês, atualização, navegação, teclado e erros de rede antes do uso diário. Esses testes ainda não foram executados; não há testes automatizados de UI neste estágio. O pássaro está no cabeçalho e existe um AppIcon no catálogo de recursos.
+A interface do site dentro do WebView é responsável por perfil, publicações, respostas, curtidas, republicações, mídia e links; não são implementações nativas verificadas. Teste login e sessão após reiniciar, tema e filtros, seleção de feed em português/inglês, atualização, navegação, teclado e erros de rede antes do uso diário. Os testes sintéticos não substituem a validação da interface em um aparelho autenticado. O ícone clássico permanece no catálogo de recursos. A barra superior nativa foi removida.
 
 
 ## Recursos, fontes e licenças

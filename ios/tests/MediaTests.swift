@@ -37,7 +37,7 @@ struct MediaTests {
         let duration = try await asset.load(.duration).seconds
         precondition(audio.count == 1 && video.count == 1 && abs(duration - 1) < 0.05)
         let output = dir.appendingPathComponent("animation.gif")
-        try GIFEncoder.write(asset, seconds: duration, fps: 10, to: output) { _ in }
+        try await GIFEncoder.write(asset, seconds: duration, fps: 10, to: output) { _ in }
         try GIFEncoder.verify(output, expected: 10)
         do {
             try GIFEncoder.verify(input)
@@ -58,6 +58,57 @@ struct MediaTests {
             distinct.insert(image.dataProvider!.data! as Data)
         }
         precondition(abs(seconds - duration) < 0.02 && distinct.count > 1)
+        // Feed synthetic bytes through the actual transfer pipeline, with no network or credentials.
+        let original = try Data(contentsOf: input)
+        let fragmented = try Data(contentsOf: input.deletingLastPathComponent().appendingPathComponent("fragmented.mp4"))
+        let offset = fragmented.range(of: Data("moof".utf8))!.lowerBound - 4
+        let loader: MediaLoader = { url, _, _, report in
+            let file = dir.appendingPathComponent(UUID().uuidString)
+            switch url.lastPathComponent {
+            case "video.mp4": try original.write(to: file)
+            case "main.m3u8":
+                try Data("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n1.m4s\n#EXT-X-ENDLIST".utf8).write(to: file)
+            case "init.mp4": try fragmented.prefix(offset).write(to: file)
+            case "1.m4s": try fragmented.dropFirst(offset).write(to: file)
+            case "original.gif": try FileManager.default.copyItem(at: output, to: file)
+            default: throw MediaError.invalid
+            }
+            report(1)
+            return file
+        }
+        func transfer(_ path: String, gif: Bool = false) async throws -> URL {
+            let item = MediaClip(["gif":gif,"urls":[base+path]])!
+            return try await MediaTransfer.run(item, in: dir, loader: loader) { _ in }
+        }
+        let copy = try await transfer("video.mp4")
+        let bytes = try Data(contentsOf: copy)
+        precondition(bytes == original)
+        let direct = try await transfer("original.gif", gif: true)
+        let directBytes = try Data(contentsOf: direct)
+        let generatedBytes = try Data(contentsOf: output)
+        precondition(directBytes == generatedBytes)
+        let converted = try await transfer("video.mp4", gif: true)
+        try GIFEncoder.verify(converted, expected: 10)
+        let saved = try await transfer("main.m3u8")
+        let muxed = AVURLAsset(url: saved)
+        let streams = try await muxed.loadTracks(withMediaType: .audio)
+        let tracks = try await muxed.loadTracks(withMediaType: .video)
+        precondition(streams.count == 1 && tracks.count == 1)
+        let before = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+        let interrupted: MediaLoader = { _, _, _, _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw CancellationError()
+        }
+        let task = Task {
+            try await MediaTransfer.run(clip, in: dir, loader: interrupted) { _ in }
+        }
+        do {
+            _ = try await task.value
+            fatalError("Cancellation expected")
+        } catch is CancellationError {}
+        let after = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+        precondition(before == after)
+        print("MP4/GIF byte preservation, HLS mux, cancellation and cleanup passed")
         print("AVFoundation audio/video fixture, animated GIF and HLS checks passed")
     }
 }

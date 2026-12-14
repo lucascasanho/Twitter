@@ -61,6 +61,8 @@ private final class TransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
     }
 }
 
+typealias MediaLoader = (URL, URLSession, Int64, @escaping ReportProgress) async throws -> URL
+
 enum MediaTransfer {
     static let maxBytes: Int64 = 512 * 1024 * 1024
 
@@ -74,7 +76,7 @@ enum MediaTransfer {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url else {
                 throw MediaError.invalid
             }
-            guard try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= limit else { throw MediaError.tooLarge }
+            guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= limit else { throw MediaError.tooLarge }
             try Task.checkCancellation()
             return file
         } catch {
@@ -83,7 +85,7 @@ enum MediaTransfer {
         }
     }
 
-    static func run(_ clip: MediaClip, in folder: URL, report: @escaping ReportProgress) async throws -> URL {
+    static func run(_ clip: MediaClip, in folder: URL, loader: MediaLoader = fetch, report: @escaping ReportProgress) async throws -> URL {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
@@ -103,14 +105,16 @@ enum MediaTransfer {
                 report(0)
                 switch source.pathExtension.lowercased() {
                 case "gif":
-                    let temp = try await fetch(source, session: session, limit: 64 * 1024 * 1024, report: report)
+                    let temp = try await loader(source, session, 64 * 1024 * 1024, report)
+                    defer { try? FileManager.default.removeItem(at: temp) }
                     try FileManager.default.moveItem(at: temp, to: animation)
                     try GIFEncoder.verify(animation)
                     return animation
                 case "m3u8":
-                    try await HLS.download(source, session: session, to: video) { report($0 * weight) }
+                    try await HLS.download(source, session: session, to: video, loader: loader) { report($0 * weight) }
                 default:
-                    let temp = try await fetch(source, session: session) { report($0 * weight) }
+                    let temp = try await loader(source, session, maxBytes) { report($0 * weight) }
+                    defer { try? FileManager.default.removeItem(at: temp) }
                     try FileManager.default.moveItem(at: temp, to: video)
                 }
                 let asset = AVURLAsset(url: video)
@@ -119,7 +123,7 @@ enum MediaTransfer {
                 else { throw MediaError.invalid }
                 if !clip.gif { return video }
                 let fps = try await track.load(.nominalFrameRate)
-                try GIFEncoder.write(asset, seconds: duration, fps: Double(fps), to: animation) {
+                try await GIFEncoder.write(asset, seconds: duration, fps: Double(fps), to: animation) {
                     report(weight + (1 - weight) * $0)
                 }
                 try? FileManager.default.removeItem(at: video)
@@ -145,7 +149,7 @@ enum GIFEncoder {
               CGImageSourceCreateImageAtIndex(source, count - 1, nil) != nil else { throw MediaError.invalid }
     }
 
-    static func write(_ asset: AVAsset, seconds: Double, fps: Double, to url: URL, report: ReportProgress) throws {
+    static func write(_ asset: AVAsset, seconds: Double, fps: Double, to url: URL, report: ReportProgress) async throws {
         guard seconds.isFinite, seconds >= 0.04, seconds <= 60 else { throw MediaError.tooLarge }
         let count = max(2, Int((seconds * min(30, fps.isFinite && fps > 0 ? fps : 24)).rounded()))
         let frames = AVAssetImageGenerator(asset: asset)
@@ -162,9 +166,9 @@ enum GIFEncoder {
         func ticks(_ index: Int) -> Int { Int((Double(index) * seconds * 100 / Double(count)).rounded()) }
         for i in 0..<count {
             try Task.checkCancellation()
-            try autoreleasepool {
-                let time = CMTime(seconds: Double(i) * seconds / Double(count), preferredTimescale: 60000)
-                let image = try frames.copyCGImage(at: time, actualTime: nil)
+            let time = CMTime(seconds: Double(i) * seconds / Double(count), preferredTimescale: 60000)
+            let (image, _) = try await frames.image(at: time)
+            autoreleasepool {
                 let delay = Double(ticks(i + 1) - ticks(i)) / 100
                 CGImageDestinationAddImage(output, image, [
                     kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay,

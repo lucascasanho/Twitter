@@ -9,8 +9,14 @@ enum ClassicPageScript {
   const labels = new Map(Object.entries({
     'post':'Tweet','posts':'Tweets','postar':'Tweet','publicar':'Tweet','publicação':'Tweet','publicações':'Tweets',
     'repost':'Retweet','reposts':'Retweets','repostar':'Retweet','republicar':'Retweet','republicações':'Retweets',
-    'repostado':'Retweetado','reposted':'Retweeted','desfazer repost':'Desfazer retweet',
-    'republicação':'Retweet','repostagem':'Retweet','repostagens':'Retweets','republicado':'Retweetado',
+    'postagens':'Tweets','postagem':'Tweet','repostado':'Retweetado','reposted':'Retweeted','desfazer repost':'Desfazer retweet',
+    'republicação':'Retweet','compartilhar post':'Compartilhar tweet','ver post':'Ver tweet',
+    'post your reply':'Tweet your reply',
+    'publique sua resposta':'Tweete sua resposta','postar resposta':'Tweetar resposta',
+    'copiar link do post':'Copiar link do tweet','copy link to post':'Copy link to Tweet',
+    'repost this post':'Retweet this Tweet','your posts':'Your Tweets','seus posts':'Seus tweets',
+    'suas publicações':'Seus tweets','publicação fixada':'Tweet fixado','nova postagem':'Novo tweet',
+    'citar post':'Citar tweet','nova publicação foi enviada':'Novo tweet enviado','repostagem':'Retweet','repostagens':'Retweets','republicado':'Retweetado',
     'your post was sent':'Your Tweet was sent','seu post foi enviado':'Seu tweet foi enviado',
     'sua publicação foi enviada':'Seu tweet foi enviado','sua publicação':'Seu tweet',
     'sua publicação foi excluída':'Seu tweet foi excluído','excluir publicação':'Excluir tweet',
@@ -42,7 +48,9 @@ enum ClassicPageScript {
     '[data-testid="socialContext"]','[data-testid="tweetButton"]','[data-testid="tweetButtonInline"]',
     '[data-testid="SideNav_NewTweet_Button"]','[data-testid="retweet"]','[data-testid="unretweet"]',
     '[data-testid="retweetConfirm"]','[data-testid="unretweetConfirm"]','[data-testid="quoteTweet"][role="menuitem"]',
-    '[data-testid="primaryColumn"] h2','nav a','[aria-label]','[title]','[placeholder]','[data-text-placeholder]'
+    '[data-testid="primaryColumn"] h2','[data-testid="platformName"]','[data-testid="tweetTextarea_0_label"]',
+    '[data-testid="confirmationSheetConfirm"]','[data-testid="confirmationSheetCancel"]','[data-testid="confirmationSheetDialog"]',
+    '[data-testid="settingsDetail"] a','nav a','[aria-label]','[title]','[placeholder]','[data-text-placeholder]'
   ].join(',');
   const originals = new WeakMap();
   const protectedText = protectedContent.replace(',[data-testid="socialContext"]','')
@@ -76,17 +84,35 @@ enum ClassicPageScript {
     if (key) node.setAttribute(key,replacement); else node.nodeValue = replacement;
   }
   function changeText(el) {
+    // Only change the placeholder of a composer. Never visit an editor's text.
+    if (el.matches('[data-text-placeholder],textarea[placeholder]') && el.closest('[data-testid^="tweetTextarea"],[data-testid="toolBar"]')) {
+      for (const key of ['data-text-placeholder','placeholder']) if (el.hasAttribute(key)) rewrite(el,key,el);
+      return;
+    }
     if (el.closest(protectedText)) return;
     for (const attr of ['aria-label','title','placeholder','data-text-placeholder']) {
       if (el.hasAttribute(attr)) rewrite(el,attr,el);
     }
     if (el.matches('article,[role="group"],[role="region"],[role="dialog"],[role="main"],[role="navigation"]') ||
-        !el.matches('button,[role="button"],[role="menuitem"],[role="tab"],[role="heading"],[role="alert"],[role="status"],[data-testid],nav a,h2')) return;
+        !el.matches('button,[role="button"],[role="menuitem"],[role="tab"],[role="heading"],[role="alert"],[role="status"],[data-testid],nav a,[data-testid="settingsDetail"] a,h2')) return;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const n = walker.currentNode;
       if (!n.parentElement?.closest(protectedText)) rewrite(n,'',el);
     }
+  }
+  let fullScan = true;
+  const dirty = new Set();
+  function updateLabels() {
+    if (fullScan) document.querySelectorAll(controls).forEach(changeText);
+    else for (const el of dirty) {
+      if (!el.isConnected) continue;
+      const owner = el.closest(controls);
+      if (owner) changeText(owner);
+      el.querySelectorAll(controls).forEach(changeText);
+    }
+    fullScan = false;
+    dirty.clear();
   }
   const metrics = { articles:0, cells:0, markers:0, labels:0, footer:0, hidden:0 };
   function eligible(el, article) {
@@ -154,6 +180,12 @@ enum ClassicPageScript {
         if (!el.closest(cellSelector+','+tweetSelector+','+protectedContent)) hidden.add(el);
       }
     }
+    if (!isAuth() && opt.hidePromoted) {
+      for (const link of document.querySelectorAll(':is([data-testid="DashDrawer"],nav,[role="menu"]) :is(a,button,[role="menuitem"])')) {
+        if (!link.closest('article,[data-testid="UserCell"]') &&
+            /^(ads|twitter ads|x ads|ads manager|gerenciador de anúncios|anúncios)$/.test(norm(link.getAttribute('aria-label') || link.textContent))) hidden.add(link);
+      }
+    }
     document.querySelectorAll('[data-classic-ad-hidden]').forEach(el => {
       if (!hidden.has(el)) el.removeAttribute('data-classic-ad-hidden');
     });
@@ -176,23 +208,23 @@ enum ClassicPageScript {
       if (opt.hidePromoted) rules.push('[data-testid="SideNav_Ads_Link"],[data-testid="adsManager"],:is(nav,[role="menu"],[data-testid="DashDrawer"],[data-testid="sidebarColumn"]) a:is([href^="https://ads.twitter.com/"],[href^="https://ads.x.com/"],[href="/i/ads"],[href="/i/ads_manager"],[href^="/i/ads/"])');
       if (opt.hideRecommendations) rules.push('[data-testid="whoToFollow"]');
       if (opt.hidePremium) rules.push('[data-testid="premiumBanner"],[data-testid="premiumPrompt"],:is([role="menu"],[data-testid="DashDrawer"]) a:is([href^="/i/premium_sign_up"],[href^="/i/verified-choose"],[href="/i/premium"]),[data-testid="premium-upsell"],[data-testid="premiumUpsell"],[data-testid="subscriptionsUpsell"],[data-testid="super-upsell"],[data-testid="premium-signup"],nav a[href="/i/premium_sign_up"],nav a[href="/i/verified-choose"],nav a[href="/i/premium"],[data-testid="sidebarColumn"] a[href="/i/premium_sign_up"],[data-testid="sidebarColumn"] a[href="/i/verified-choose"],[data-testid="SideNav_Premium_Link"]');
-      if (opt.classicTerms) rules.push('header a[data-testid="AppTabBar_Logo_Link"],header a[href="/home"][aria-label="X"]');
+      if (opt.classicTerms) rules.push('header a[data-testid="AppTabBar_Logo_Link"],header a[href="/home"]:is([aria-label="X"],[aria-label="Twitter"])');
     }
     let css = rules.length ? rules.join(',\n') + '{display:none!important}' : '';
     // Keep a measurable zero-height box for virtual list ResizeObservers.
     // Don't modify transforms, sibling positions, scroll offsets or React keys.
-    if (!isAuth() && opt.hidePromoted) css += '[data-classic-ad-hidden]{display:block!important;box-sizing:border-box!important;height:0!important;max-height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;pointer-events:none!important}[data-classic-ad-hidden]>*{display:none!important}';
+    if (!isAuth() && opt.hidePromoted) css += '[data-classic-ad-hidden]{list-style:none!important;box-sizing:border-box!important;height:0!important;max-height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;pointer-events:none!important}[data-classic-ad-hidden]>*{display:none!important}';
     if (style.textContent !== css) style.textContent = css;
   }
   function apply() {
     scheduled = false;
-    if (lastPath !== location.pathname) { lastPath = location.pathname; manual = false; attempted = false; }
+    if (lastPath !== location.pathname) { lastPath = location.pathname; fullScan = true; manual = false; attempted = false; }
     setCSS();
     filterAds();
-    if (isAuth()) return;
+    if (isAuth()) { dirty.clear(); return; }
     configureVideos();
     window.__classicMedia?.refresh();
-    document.querySelectorAll(controls).forEach(changeText);
+    updateLabels();
     if (!opt.preferFollowing || manual || attempted || !isHome()) return;
     // Only act on an actual home tab list containing both feed tabs.
     const list = Array.from(document.querySelectorAll('[role="tablist"]')).find(el => {
@@ -221,6 +253,7 @@ enum ClassicPageScript {
       return ['Filtro 0.3.0: ativo','Ocultar anúncios: '+(opt.hidePromoted?'sim':'não'),'Tweets no DOM: '+metrics.articles,'Células: '+metrics.cells,'Marcadores: '+metrics.markers,'Rótulos: '+metrics.labels,'Rodapés: '+metrics.footer,'Ocultos nesta tela: '+metrics.hidden,'Removidos antes do layout: '+(window.__classicTimeline?.stats.removed ?? 0),'Intervalos de vídeo: '+(window.__classicTimeline?.stats.breaks ?? 0)].join('\n');
     },
     update(next, reset) {
+      fullScan = true;
       Object.assign(opt,next);
       window.__classicTimeline?.update(next);
       if (reset) { manual = false; attempted = false; }
@@ -231,19 +264,21 @@ enum ClassicPageScript {
     for (const record of records) {
       const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       if (!el) continue;
+      if (record.type !== 'childList' || !record.addedNodes.length || record.addedNodes[0].nodeType === 3) dirty.add(el);
       for (const selector of [tweetSelector,'li[data-index]','[data-testid="cellInnerDiv"]']) {
         const target = el.closest(selector);
         if (target) cached.delete(target);
       }
       for (const added of record.addedNodes) {
         if (added.nodeType === 1) {
+          dirty.add(added);
           cached.delete(added);
           added.querySelectorAll(cellSelector+','+tweetSelector).forEach(n=>cached.delete(n));
         }
       }
     }
     schedule();
-  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src']});
+  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
   window.addEventListener('popstate',schedule);
   schedule();
 })();

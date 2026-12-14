@@ -99,8 +99,6 @@ struct DownloadView: View {
                         Button { share = true } label: { Label("Compartilhar", systemImage: "square.and.arrow.up") }
                     }
                     .disabled(model.saving)
-                    .sheet(isPresented: $export) { FileExport(url: url) }
-                    .sheet(isPresented: $share) { ShareMedia(url: url) }
                 } else {
                     ForEach(model.clips.indices, id: \.self) { index in
                         let clip = model.clips[index]
@@ -112,6 +110,8 @@ struct DownloadView: View {
                     Text("A melhor versão compatível será baixada do servidor de mídia do Twitter.").font(.footnote)
                 }
             }
+            .sheet(isPresented: $export) { if let url = model.result { FileExport(url: url) } }
+            .sheet(isPresented: $share) { if let url = model.result { ShareMedia(url: url) } }
             .navigationTitle("Mídia do tweet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

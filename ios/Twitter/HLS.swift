@@ -58,9 +58,9 @@ enum HLS {
         }
     }
 
-    static func download(_ url: URL, session: URLSession, to output: URL, report: @escaping ReportProgress) async throws {
+    static func download(_ url: URL, session: URLSession, to output: URL, loader: MediaLoader, report: @escaping ReportProgress) async throws {
         func load(_ url: URL) async throws -> Playlist {
-            let temp = try await MediaTransfer.fetch(url, session: session, limit: 1024 * 1024) { _ in }
+            let temp = try await loader(url, session, 1024 * 1024) { _ in }
             defer { try? FileManager.default.removeItem(at: temp) }
             return try Playlist(String(contentsOf: temp, encoding: .utf8), url: url)
         }
@@ -80,7 +80,7 @@ enum HLS {
             let handle = try FileHandle(forWritingTo: file)
             do {
                 for part in group {
-                    let temp = try await MediaTransfer.fetch(part, session: session, limit: min(remaining, 32 * 1024 * 1024)) { _ in }
+                    let temp = try await loader(part, session, min(remaining, 32 * 1024 * 1024)) { _ in }
                     defer { try? FileManager.default.removeItem(at: temp) }
                     let data = try Data(contentsOf: temp, options: .mappedIfSafe)
                     guard !data.isEmpty else { throw MediaError.invalid }
@@ -111,11 +111,28 @@ enum HLS {
         try Task.checkCancellation()
         guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
         else { throw MediaError.unsupported }
+        if #available(iOS 18, macOS 15, *) {
+            try await export.export(to: output, as: .mp4)
+        } else {
+            try await exportLegacy(export, to: output)
+        }
+        report(1)
+    }
+
+    // Only cancelExport crosses queues. The exporting task owns all other access.
+    private struct Cancellation: @unchecked Sendable {
+        let session: AVAssetExportSession
+        func cancel() { session.cancelExport() }
+    }
+
+    @available(iOS, deprecated: 18)
+    @available(macOS, deprecated: 15)
+    private static func exportLegacy(_ export: AVAssetExportSession, to output: URL) async throws {
+        let cancellation = Cancellation(session: export)
         export.outputURL = output
         export.outputFileType = .mp4
-        await withTaskCancellationHandler(operation: { await export.export() }, onCancel: { export.cancelExport() })
+        await withTaskCancellationHandler(operation: { await export.export() }, onCancel: { cancellation.cancel() })
         try Task.checkCancellation()
         guard export.status == .completed else { throw MediaError.unsupported }
-        report(1)
     }
 }

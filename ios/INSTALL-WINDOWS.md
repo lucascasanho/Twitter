@@ -33,3 +33,15 @@ Atualização sobre o app instalado usando a mesma conta de assinatura e bundle 
 ## 0.2.2
 
 Atualize mantendo a mesma conta de assinatura e bundle ID. Se um anúncio persistir, sem rolar a timeline abra Configurações → Diagnóstico de anúncios → Verificar filtro agora; registre as contagens e uma captura do anúncio (oculte dados pessoais). Nenhum relatório é transmitido automaticamente.
+
+## Versão 0.3.0
+
+Use a mesma conta e o mesmo identificador usado para assinar a instalação anterior. A barra nativa foi removida. Puxe para atualizar, abra o menu lateral ou toque duas vezes com dois dedos para acessar as configurações. Após mudar um filtro, atualize a página para repor entradas já removidas.
+
+No iPhone, verifique estes casos após instalar.
+
+- Alterne entre Para você e Seguindo. Role nos dois sentidos, abra respostas, busca, Explorar e perfis. Observe anúncios, espaços vazios e preservação de recomendações orgânicas com a opção de recomendações desligada.
+- Confira os controles em português e inglês, o VoiceOver, o menu lateral sem Ads, configurações essenciais e o compositor sem alteração do texto digitado.
+- Valide login, 2FA, reabertura, notificações do site, DMs, envio de mídia, respostas, curtidas, citações e retweets. Compare com a mesma conta no site. Não há push nativo nesta base.
+- Abra vídeo e GIF com um toque. No player do site ou no menu do tweet, escolha **Baixar mídia**. Teste também pressionar a mídia, cancelar uma transferência, recusar a permissão de Fotos e salvar em Arquivos. No player de tela cheia do próprio iOS, volte ao player do site para baixar.
+- Confira duração, áudio, resolução e animação em loop depois de salvar e compartilhar. Para relatar falhas, inclua versão do iOS, origem do feed e contagens do diagnóstico. Oculte dados pessoais e não envie cookies nem URLs de mídia.
