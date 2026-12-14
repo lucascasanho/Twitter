@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   release-build:
-    runs-on: macos-15
+    # Use the Intel pool while the hosted ARM runners are capacity constrained.
+    # Xcode still builds and validates arm64 for the physical iPhone.
+    runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
