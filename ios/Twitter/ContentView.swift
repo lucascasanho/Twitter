@@ -13,80 +13,57 @@ struct ContentView: View {
     @State private var wasBackgrounded = false
     @AppStorage("preferFollowing") private var preferFollowing = true
     @State private var refreshID = UUID()
+    @StateObject private var downloads = DownloadModel()
     @State private var showingSettings = false
     @State private var isLoading = false
     @State private var loadError: String?
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .top) {
-                TwitterWebView(
-                    hidePromoted: filterPromoted,
-                    hideRecommendations: filterRecommendations,
-                    preferFollowing: preferFollowing,
-                    hidePremium: hidePremium,
-                    classicTerms: classicTerms,
-                    activationID: activationID,
-                    diagnosticID: diagnosticID,
-                    diagnosticText: $diagnosticText,
-                    isLoading: $isLoading,
-                    loadError: $loadError
-                )
-                .id(refreshID)
-                .ignoresSafeArea(edges: .bottom)
+        ZStack(alignment: .top) {
+            TwitterWebView(
+                downloads: downloads,
+                showingSettings: $showingSettings,
+                hidePromoted: filterPromoted,
+                hideRecommendations: filterRecommendations,
+                preferFollowing: preferFollowing,
+                hidePremium: hidePremium,
+                classicTerms: classicTerms,
+                activationID: activationID,
+                diagnosticID: diagnosticID,
+                diagnosticText: $diagnosticText,
+                isLoading: $isLoading,
+                loadError: $loadError
+            )
+            .id(refreshID)
+            .ignoresSafeArea(edges: .bottom)
 
-                if isLoading {
-                    ProgressView("Carregando…")
-                        .padding(12)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.top, 8)
-                }
+            if isLoading {
+                ProgressView("Carregando…")
+                    .padding(12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+            }
 
-                if let loadError {
-                    VStack(spacing: 12) {
-                        Image(systemName: "wifi.exclamationmark")
-                            .font(.largeTitle)
-                        Text("Não foi possível carregar o Twitter")
-                            .font(.headline)
-                        Text(loadError)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("Tentar novamente") { refreshID = UUID() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    .padding()
+            if let loadError {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.largeTitle)
+                    Text("Não foi possível carregar o Twitter")
+                        .font(.headline)
+                    Text(loadError)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Tentar novamente") { refreshID = UUID() }
+                        .buttonStyle(.borderedProminent)
                 }
+                .padding(20)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding()
             }
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 7) {
-                        Image("TwitterBird")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 22, height: 18)
-                        Text("Twitter")
-                            .font(.headline.weight(.semibold))
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button { showingSettings = true } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Configurações")
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { refreshID = UUID() } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel("Atualizar feed")
-                }
-            }
+        }
+        .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
+            DownloadView(model: downloads)
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background { wasBackgrounded = true }
@@ -113,8 +90,8 @@ struct ContentView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
-                        Toggle("Ocultar publicações promovidas", isOn: $filterPromoted)
-                        Text("Filtro local experimental; pode não identificar todos os formatos de publicidade.")
+                        Toggle("Ocultar tweets promovidos", isOn: $filterPromoted)
+                        Text("Atualize o feed ao mudar o filtro. Alguns formatos podem escapar.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
@@ -126,7 +103,7 @@ struct ContentView: View {
                         Toggle("Termos clássicos (Tweet e Retweet)", isOn: $classicTerms)
 
                         Toggle("Ocultar recomendações", isOn: $filterRecommendations)
-                        Text("Oculta apenas módulos identificados como sugestões de contas; não remove publicações comuns.")
+                        Text("Oculta apenas módulos identificados como sugestões de contas; preserva tweets comuns.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -149,7 +126,7 @@ struct ContentView: View {
                         if let creditsURL = URL(string: "https://github.com/lucascasanho/Twitter/blob/development/THIRD_PARTY_NOTICES.md") {
                             Link("Créditos e licenças", destination: creditsURL)
                         }
-                        Text("Cliente independente baseado no site do X via WebKit; não é afiliado nem endossado pela plataforma.")
+                        Text("Cliente independente baseado no site do Twitter via WebKit; não é afiliado nem endossado pela plataforma.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

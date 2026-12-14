@@ -39,5 +39,6 @@ q('following').addEventListener('click',()=>clicks++);
     w.__TWITTER_CLASSIC__.update({hidePromoted:true},false);
     await delay(); assert(hidden('pt')); assert(hidden('marker')); assert.equal(clicks,1);
     console.log('DOM fixtures passed');
+    await require('./test_timeline.cjs')();
   } finally { w.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -2,6 +2,8 @@ import SwiftUI
 import WebKit
 
 struct TwitterWebView: UIViewRepresentable {
+    let downloads: DownloadModel
+    @Binding var showingSettings: Bool
     let hidePromoted: Bool
     let hideRecommendations: Bool
     let preferFollowing: Bool
@@ -14,18 +16,13 @@ struct TwitterWebView: UIViewRepresentable {
     @Binding var loadError: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
+        Coordinator(downloads: downloads, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let contentController = WKUserContentController()
-        contentController.addUserScript(
-            WKUserScript(
-                source: ClassicPageScript.source,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            )
-        )
+        contentController.add(context.coordinator, name: "classic")
+        context.coordinator.installScripts(on: contentController, options: optionsScript)
 
         let configuration = WKWebViewConfiguration()
         configuration.userContentController = contentController
@@ -43,6 +40,23 @@ struct TwitterWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
         webView.scrollView.backgroundColor = .systemBackground
+
+        let refresh = UIRefreshControl()
+        refresh.addTarget(context.coordinator, action: #selector(Coordinator.refresh(_:)), for: .valueChanged)
+        webView.scrollView.refreshControl = refresh
+        webView.scrollView.alwaysBounceVertical = true
+        context.coordinator.webView = webView
+        let settings = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.openSettings))
+        settings.numberOfTouchesRequired = 2
+        settings.numberOfTapsRequired = 2
+        settings.cancelsTouchesInView = false
+        webView.addGestureRecognizer(settings)
+        webView.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Configurações do Twitter") { [weak coordinator = context.coordinator] _ in
+                coordinator?.openSettings()
+                return true
+            }
+        ]
 
         if let homeURL = URL(string: "https://x.com/home") {
             webView.load(URLRequest(url: homeURL))
@@ -68,12 +82,64 @@ struct TwitterWebView: UIViewRepresentable {
             context.coordinator.diagnosticID = diagnosticID
             context.coordinator.readDiagnostic(from: webView)
         }
+        if changed {
+            context.coordinator.installScripts(on: webView.configuration.userContentController, options: optionsScript)
+        }
         if reset || changed {
             context.coordinator.applyOptions(to: webView, reset: reset)
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
+        webView.navigationDelegate = nil
+    }
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        weak var webView: WKWebView?
+        private let downloads: DownloadModel
+        private let settings: Binding<Bool>
+        private let hosts = ["x.com", "twitter.com", "www.x.com", "www.twitter.com"]
+
+        func installScripts(on controller: WKUserContentController, options: String) {
+            controller.removeAllUserScripts()
+            let start = TimelineScript.source + "\nwindow.__classicTimeline?.update(\(options));"
+            let end = MediaPageScript.source + "\n" + ClassicPageScript.source
+                + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
+            controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+
+        @objc func refresh(_ sender: UIRefreshControl) {
+            guard let view = webView, let url = view.url, hosts.contains(url.host ?? ""),
+                  !url.path.hasPrefix("/i/flow"), !url.path.hasPrefix("/login"),
+                  !url.path.hasPrefix("/compose") else { sender.endRefreshing(); return }
+            view.evaluateJavaScript("!!document.querySelector('[role=dialog],[contenteditable=true]:focus,textarea:focus,input:focus')") { value, _ in
+                guard value as? Bool == false, view.url == url, view.reload() != nil else {
+                    sender.endRefreshing()
+                    return
+                }
+            }
+        }
+
+        @objc func openSettings() {
+            if !downloads.presented { settings.wrappedValue = true }
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, origin.protocol == "https", hosts.contains(origin.host),
+                  message.webView === webView, webView?.url?.host == origin.host,
+                  let body = message.body as? [String: Any], !settings.wrappedValue, !downloads.presented else { return }
+            switch body["action"] as? String {
+            case "settings": openSettings()
+            case "media":
+                guard let clips = body["clips"] as? [[String: Any]] else { return }
+                downloads.offer(clips.prefix(4).compactMap { MediaClip($0) })
+            default: break
+            }
+        }
+
         var options = "{}"
         var activationID: UUID?
         var diagnosticID: UUID?
@@ -82,7 +148,7 @@ struct TwitterWebView: UIViewRepresentable {
         func readDiagnostic(from webView: WKWebView) {
             guard let url = webView.url, url.scheme == "https", let host = url.host,
                   ["x.com", "twitter.com", "www.x.com", "www.twitter.com"].contains(host) else {
-                DispatchQueue.main.async { self.diagnosticText.wrappedValue = "Abra primeiro a timeline do X." }
+                DispatchQueue.main.async { self.diagnosticText.wrappedValue = "Abra primeiro a timeline do Twitter." }
                 return
             }
             webView.evaluateJavaScript("window.__TWITTER_CLASSIC__?.diagnostic() ?? 'Filtro não inicializado'") { value, error in
@@ -101,8 +167,10 @@ struct TwitterWebView: UIViewRepresentable {
         private let isLoading: Binding<Bool>
         private let loadError: Binding<String?>
 
-        init(isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+        init(downloads: DownloadModel, settings: Binding<Bool>, isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
             self.diagnosticText = diagnosticText
+            self.downloads = downloads
+            self.settings = settings
             self.isLoading = isLoading
             self.loadError = loadError
         }
@@ -113,6 +181,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.scrollView.refreshControl?.endRefreshing()
             applyOptions(to: webView)
             isLoading.wrappedValue = false
             loadError.wrappedValue = nil
@@ -127,6 +196,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         private func show(_ error: Error) {
+            webView?.scrollView.refreshControl?.endRefreshing()
             let nsError = error as NSError
             guard nsError.domain != NSURLErrorDomain || nsError.code != NSURLErrorCancelled else { return }
             isLoading.wrappedValue = false

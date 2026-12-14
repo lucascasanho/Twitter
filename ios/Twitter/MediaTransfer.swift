@@ -1,0 +1,180 @@
+import Foundation
+import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
+
+struct MediaClip {
+    let gif: Bool
+    let sources: [URL]
+
+    static func allowed(_ url: URL) -> Bool {
+        url.scheme == "https" && ["video.twimg.com", "pbs.twimg.com"].contains(url.host ?? "")
+            && url.user == nil && url.password == nil && url.port == nil && url.fragment == nil
+    }
+
+    init?(_ body: [String: Any]) {
+        guard let strings = body["urls"] as? [String], let animated = body["gif"] as? Bool else { return nil }
+        let urls = strings.prefix(24).compactMap { $0.utf8.count <= 4096 ? URL(string: $0) : nil }
+            .filter(Self.allowed)
+        gif = animated
+        // The page passes variants in descending bitrate order. Keep that order within each format.
+        sources = (animated ? ["gif", "mp4", "m3u8"] : ["mp4", "m3u8"]).flatMap { ext in
+            urls.filter { $0.pathExtension.lowercased() == ext }
+        }
+        if sources.isEmpty { return nil }
+    }
+}
+
+enum MediaError: LocalizedError {
+    case invalid, unsupported, tooLarge, photos
+    var errorDescription: String? {
+        switch self {
+        case .invalid: return "A mídia está indisponível, incompleta ou em um formato inválido."
+        case .unsupported: return "Esta transmissão não oferece um MP4 ou HLS fMP4 compatível."
+        case .tooLarge: return "A mídia excede o limite de tamanho ou duração para processamento local."
+        case .photos: return "Permita adicionar itens ao Fotos nos Ajustes ou escolha Arquivos."
+        }
+    }
+}
+
+typealias ReportProgress = @Sendable (Double) -> Void
+
+private final class TransferDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    let report: ReportProgress
+    let limit: Int64
+    init(limit: Int64, report: @escaping ReportProgress) {
+        self.limit = limit
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite total: Int64) {
+        if totalBytesWritten > limit || total > limit { downloadTask.cancel(); return }
+        if total > 0 { report(min(Double(totalBytesWritten) / Double(total), 1)) }
+    }
+}
+
+enum MediaTransfer {
+    static let maxBytes: Int64 = 512 * 1024 * 1024
+
+    static func fetch(_ url: URL, session: URLSession, limit: Int64 = maxBytes,
+                      report: @escaping ReportProgress) async throws -> URL {
+        try Task.checkCancellation()
+        guard MediaClip.allowed(url) else { throw MediaError.invalid }
+        let delegate = TransferDelegate(limit: limit, report: report)
+        let (file, response) = try await session.download(for: URLRequest(url: url), delegate: delegate)
+        do {
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url else {
+                throw MediaError.invalid
+            }
+            guard try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= limit else { throw MediaError.tooLarge }
+            try Task.checkCancellation()
+            return file
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
+    static func run(_ clip: MediaClip, in folder: URL, report: @escaping ReportProgress) async throws -> URL {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 600
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        var failure: Error = MediaError.invalid
+        for source in clip.sources {
+            try Task.checkCancellation()
+            let dir = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let video = dir.appendingPathComponent("Twitter.mp4")
+            let animation = dir.appendingPathComponent("Twitter.gif")
+            let weight = clip.gif ? 0.4 : 1.0
+            do {
+                report(0)
+                switch source.pathExtension.lowercased() {
+                case "gif":
+                    let temp = try await fetch(source, session: session, limit: 64 * 1024 * 1024, report: report)
+                    try FileManager.default.moveItem(at: temp, to: animation)
+                    try GIFEncoder.verify(animation)
+                    return animation
+                case "m3u8":
+                    try await HLS.download(source, session: session, to: video) { report($0 * weight) }
+                default:
+                    let temp = try await fetch(source, session: session) { report($0 * weight) }
+                    try FileManager.default.moveItem(at: temp, to: video)
+                }
+                let asset = AVURLAsset(url: video)
+                let duration = try await asset.load(.duration).seconds
+                guard duration.isFinite, duration > 0, let track = try await asset.loadTracks(withMediaType: .video).first
+                else { throw MediaError.invalid }
+                if !clip.gif { return video }
+                let fps = try await track.load(.nominalFrameRate)
+                try GIFEncoder.write(asset, seconds: duration, fps: Double(fps), to: animation) {
+                    report(weight + (1 - weight) * $0)
+                }
+                try? FileManager.default.removeItem(at: video)
+                return animation
+            } catch {
+                try? FileManager.default.removeItem(at: dir)
+                try Task.checkCancellation()
+                failure = error
+            }
+        }
+        throw failure
+    }
+}
+
+enum GIFEncoder {
+    static func verify(_ url: URL, expected: Int? = nil) throws {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetType(source) == UTType.gif.identifier as CFString,
+              CGImageSourceGetStatus(source) == .statusComplete else { throw MediaError.invalid }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1, expected == nil || count == expected,
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil,
+              CGImageSourceCreateImageAtIndex(source, count - 1, nil) != nil else { throw MediaError.invalid }
+    }
+
+    static func write(_ asset: AVAsset, seconds: Double, fps: Double, to url: URL, report: ReportProgress) throws {
+        guard seconds.isFinite, seconds >= 0.04, seconds <= 60 else { throw MediaError.tooLarge }
+        let count = max(2, Int((seconds * min(30, fps.isFinite && fps > 0 ? fps : 24)).rounded()))
+        let frames = AVAssetImageGenerator(asset: asset)
+        frames.appliesPreferredTrackTransform = true
+        frames.maximumSize = CGSize(width: 960, height: 960)
+        frames.requestedTimeToleranceBefore = .zero
+        frames.requestedTimeToleranceAfter = .zero
+        guard let output = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, count, nil)
+        else { throw MediaError.invalid }
+        CGImageDestinationSetProperties(output, [
+            kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]
+        ] as CFDictionary)
+        // Round absolute timestamps to centiseconds so fractional FPS doesn't accumulate drift.
+        func ticks(_ index: Int) -> Int { Int((Double(index) * seconds * 100 / Double(count)).rounded()) }
+        for i in 0..<count {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let time = CMTime(seconds: Double(i) * seconds / Double(count), preferredTimescale: 60000)
+                let image = try frames.copyCGImage(at: time, actualTime: nil)
+                let delay = Double(ticks(i + 1) - ticks(i)) / 100
+                CGImageDestinationAddImage(output, image, [
+                    kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay,
+                                                   kCGImagePropertyGIFUnclampedDelayTime: delay]
+                ] as CFDictionary)
+            }
+            report(Double(i + 1) / Double(count))
+        }
+        try Task.checkCancellation()
+        guard CGImageDestinationFinalize(output) else { throw MediaError.invalid }
+        try verify(url, expected: count)
+    }
+}

@@ -7,8 +7,16 @@ enum ClassicPageScript {
   const opt = { hidePromoted: true, hideRecommendations: true, hidePremium: true, preferFollowing: true, classicTerms: true };
   const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const labels = new Map(Object.entries({
-    'post':'Tweet','posts':'Tweets','postar':'Tweetar','publicar':'Tweetar','publicação':'Tweet','publicações':'Tweets',
-    'repost':'Retweet','reposts':'Retweets','repostar':'Retweetar','republicar':'Retweetar','republicações':'Retweets',
+    'post':'Tweet','posts':'Tweets','postar':'Tweet','publicar':'Tweet','publicação':'Tweet','publicações':'Tweets',
+    'repost':'Retweet','reposts':'Retweets','repostar':'Retweet','republicar':'Retweet','republicações':'Retweets',
+    'repostado':'Retweetado','reposted':'Retweeted','desfazer repost':'Desfazer retweet',
+    'republicação':'Retweet','repostagem':'Retweet','repostagens':'Retweets','republicado':'Retweetado',
+    'your post was sent':'Your Tweet was sent','seu post foi enviado':'Seu tweet foi enviado',
+    'sua publicação foi enviada':'Seu tweet foi enviado','sua publicação':'Seu tweet',
+    'sua publicação foi excluída':'Seu tweet foi excluído','excluir publicação':'Excluir tweet',
+    'ver publicação':'Ver tweet','editar publicação':'Editar tweet','compartilhar publicação':'Compartilhar tweet',
+    'copiar link da publicação':'Copiar link do tweet','publicações e respostas':'Tweets e respostas',
+    'publicações curtidas':'Tweets curtidos','republicou':'Retweetou','repostou':'Retweetou',
     'undo repost':'Undo Retweet','desfazer republicação':'Desfazer retweet','desfazer repostagem':'Desfazer retweet',
     'quote post':'Quote Tweet','citar publicação':'Citar tweet','new post':'New Tweet','nova publicação':'Novo tweet'
   }));
@@ -16,39 +24,68 @@ enum ClassicPageScript {
   style.id = 'twitter-classic-local';
   (document.head || document.documentElement).appendChild(style);
   let scheduled = false, lastPath = '', manual = false, attempted = false;
-  const adMarker = '[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"],[class*="data-ad-disclosure"],[data-ad-disclosure],svg[data-icon="icon-promoted-square-fill"],[href="#icon-promoted-square-fill"],[href="#icon-promoted-square"]';
+  const adMarker = '[data-testid="promotedTrend"],[data-testid="promotedUser"],[data-testid="promotedVideo"],[data-testid="videoAd"],[data-testid="adSlot"],[data-testid="adBanner"],[data-promoted="true"],[data-ad-id]:not([data-ad-id=""]),[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"],[class*="data-ad-disclosure"],[data-ad-disclosure],svg[data-icon="icon-promoted-square-fill"],[href="#icon-promoted-square-fill"],[href="#icon-promoted-square"]';
   const tweetSelector = 'article[data-testid="tweet"],article[role="article"],article';
   const cellSelector = 'li[data-index],[data-testid="cellInnerDiv"]';
   const contentSelector = '[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserName"],[data-testid="card.wrapper"],[data-testid="quoteTweet"],[data-testid="tweetPhoto"],[data-testid="videoPlayer"],[contenteditable],textarea,input,a,[role="link"],[role="button"],button,[role="group"],[data-testid="socialContext"]';
-  const protectedContent = '[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserName"],[data-testid="quoteTweet"],[contenteditable],textarea,input,[data-testid="socialContext"]';
+  const protectedContent = '[data-testid="UserDescription"],[data-testid="UserProfileHeader_Items"],[data-testid="messageText"],[data-testid="card.wrapper"],[data-testid="DMComposer"],[data-testid="tweetTextarea_0"],[data-testid="UserCell"] [dir="auto"],[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserName"],[data-testid="quoteTweet"],[contenteditable],textarea,input,[data-testid="socialContext"]';
   const footerLabel = /^(?:ad|advertisement|sponsored|promoted|anúncio|anuncio|publicidade|patrocinado|patrocinada|promovido|promovida)\s+(?:from|by|de|do|da|por)\s+\S/;
-  const adLabels = new Set(['ad','ads','promoted','sponsored','advertisement','anúncio','anuncio','publicidade','promovido','promovida','patrocinado','patrocinada']);
+  const adLabels = new Set(['ad','ads','promoted','sponsored','advertisement','anúncio','anuncio','publicidade','promovido','promovida','patrocinado','patrocinada','impulsionado','impulsionada','boosted']);
   const isHome = () => /^\/home\/?$/.test(location.pathname);
   const isAuth = () => /^\/(i\/flow|login|signup|account\/access)(\/|$)/.test(location.pathname);
   const tabLabel = e => norm(e.innerText || e.getAttribute('aria-label'));
   const following = new Set(['following','seguindo']);
   const forYou = new Set(['for you','para você']);
-  const controls = '[data-testid="tweetButton"],[data-testid="tweetButtonInline"],[data-testid="SideNav_NewTweet_Button"],[data-testid="retweet"],[data-testid="unretweet"],[data-testid="retweetConfirm"],[data-testid="unretweetConfirm"],[data-testid="quoteTweet"],[role="menuitem"],[role="tab"]';
+  const controls = [
+    'button','[role="button"]','[role="menuitem"]','[role="tab"]','[role="heading"]',
+    '[role="alert"]','[role="status"]','[data-testid="toast"]','[data-testid="notification"]',
+    '[data-testid="socialContext"]','[data-testid="tweetButton"]','[data-testid="tweetButtonInline"]',
+    '[data-testid="SideNav_NewTweet_Button"]','[data-testid="retweet"]','[data-testid="unretweet"]',
+    '[data-testid="retweetConfirm"]','[data-testid="unretweetConfirm"]','[data-testid="quoteTweet"][role="menuitem"]',
+    '[data-testid="primaryColumn"] h2','nav a','[aria-label]','[title]','[placeholder]','[data-text-placeholder]'
+  ].join(',');
   const originals = new WeakMap();
+  const protectedText = protectedContent.replace(',[data-testid="socialContext"]','')
+    .replace(',[data-testid="quoteTweet"]','') + ',[data-testid="quoteTweet"]:not([role="menuitem"]),[data-testid="UserAvatar-Container"],[data-testid="tweetPhoto"],[data-testid="UserBio"],[data-testid="dmConversationEntry"],[data-testid="notification"] [dir="auto"] a,code,pre,script,style';
+  function translate(value,el) {
+    if (!value || value.length > 220 || /https?:|www\.|[@#\/]|\w\.\w{2,}/i.test(value)) return value;
+    const key = norm(value);
+    const exact = labels.get(key);
+    if (exact) return value.replace(value.trim(),exact);
+    if (key === 'x' && el.matches('[data-testid="AppTabBar_Logo_Link"],a[href="/home"],[data-testid="platformName"]')) return 'Twitter';
+    // Limit phrases to UI grammar. In particular don't edit arbitrary sender names.
+    if (!/^(?:[\d.,\s]+[km]?\s*|(?:new|quote|undo|share|delete|view|edit|send|copy link to|your|see|show|more|pinned|like|reply to|citar|desfazer|novo|ver|editar|excluir|compartilhar|seu|mostrar|mais|curtir|responder ao)\s+)?(?:reposts?|posts?|reposted|repostado|republicações|publicações|postar|repostar|republicar|tweets?)\b|^(?:about|on|join|search|sobre o|no|buscar no|pesquisar no) x$|^(?:publicações|republicações)\s/i.test(key)) return value;
+    return value.replace(/\b(?:repostado|reposted|repostar|republicar|postar|republicações|publicações|reposts?|posts?)\b/gi,word=>labels.get(norm(word)) || word)
+      .replace(/\bX$/,'Twitter');
+  }
+  function rewrite(node,key,el) {
+    const current = key ? node.getAttribute(key) : node.nodeValue;
+    const saved = originals.get(node) || {};
+    const old = saved[key];
+    if (old && current === old.replacement) {
+      if (opt.classicTerms) return;
+      if (key) node.setAttribute(key,old.original); else node.nodeValue = old.original;
+      delete saved[key];
+      return;
+    }
+    if (!opt.classicTerms) return;
+    const replacement = translate(current,el);
+    if (replacement === current) return;
+    saved[key] = {original:current,replacement};
+    originals.set(node,saved);
+    if (key) node.setAttribute(key,replacement); else node.nodeValue = replacement;
+  }
   function changeText(el) {
-    // Never rewrite posts, user names, profile bios, editable text or login forms.
-    if (el.closest('[data-testid="tweetText"],[contenteditable="true"],textarea,input')) return;
-    if (el.getAttribute('role') === 'tab' && el.closest('article')) return;
+    if (el.closest(protectedText)) return;
+    for (const attr of ['aria-label','title','placeholder','data-text-placeholder']) {
+      if (el.hasAttribute(attr)) rewrite(el,attr,el);
+    }
+    if (el.matches('article,[role="group"],[role="region"],[role="dialog"],[role="main"],[role="navigation"]') ||
+        !el.matches('button,[role="button"],[role="menuitem"],[role="tab"],[role="heading"],[role="alert"],[role="status"],[data-testid],nav a,h2')) return;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const n = walker.currentNode;
-      if (n.parentElement?.closest('[data-testid="tweetText"],[contenteditable="true"],textarea,input')) continue;
-      const old = originals.get(n);
-      if (!opt.classicTerms) {
-        if (old && n.nodeValue === old.replacement) n.nodeValue = old.original;
-        originals.delete(n);
-        continue;
-      }
-      const replacement = labels.get(norm(n.nodeValue));
-      if (replacement && n.nodeValue !== replacement) {
-        originals.set(n,{original:n.nodeValue,replacement});
-        n.nodeValue = replacement;
-      }
+      if (!n.parentElement?.closest(protectedText)) rewrite(n,'',el);
     }
   }
   const metrics = { articles:0, cells:0, markers:0, labels:0, footer:0, hidden:0 };
@@ -86,6 +123,7 @@ enum ClassicPageScript {
     }
     return null;
   }
+  const cached = new WeakMap();
   function filterAds() {
     const hidden = new Set();
     const articles = Array.from(document.querySelectorAll(tweetSelector)).filter(el => !el.parentElement?.closest(tweetSelector));
@@ -93,19 +131,27 @@ enum ClassicPageScript {
     Object.assign(metrics,{articles:articles.length,cells:cells.length,markers:0,labels:0,footer:0,hidden:0});
     if (!isAuth()) {
       for (const article of articles) {
-        const kind = classify(article);
+        const target = adTarget(article);
+        if (!cached.has(target)) cached.set(target,classify(article));
+        const kind = cached.get(target);
         if (kind) {
           metrics[kind]++;
-          if (opt.hidePromoted) hidden.add(adTarget(article));
+          if (opt.hidePromoted) hidden.add(target);
         }
       }
       for (const cell of cells) {
         if (cell.querySelector(tweetSelector) || cell.closest(tweetSelector)) continue;
-        const marker = Array.from(cell.querySelectorAll(adMarker)).find(el => !el.closest(protectedContent));
+        if (cell.parentElement?.closest(cellSelector)) continue;
+        const marker = cell.matches(adMarker) || Array.from(cell.querySelectorAll(adMarker)).find(el => !el.closest(protectedContent));
         if (marker) {
           metrics.markers++;
           if (opt.hidePromoted) hidden.add(cell);
         }
+      }
+    }
+    if (!isAuth() && opt.hidePromoted) {
+      for (const el of document.querySelectorAll(adMarker)) {
+        if (!el.closest(cellSelector+','+tweetSelector+','+protectedContent)) hidden.add(el);
       }
     }
     document.querySelectorAll('[data-classic-ad-hidden]').forEach(el => {
@@ -118,6 +164,7 @@ enum ClassicPageScript {
   }
   function configureVideos() {
     document.querySelectorAll('video').forEach(video => {
+      if (video.closest('[data-classic-ad-hidden]') && !video.paused) video.pause();
       if (video.hasAttribute('autoplay')) video.removeAttribute('autoplay');
       if (!video.hasAttribute('playsinline')) video.setAttribute('playsinline','');
       if (!video.hasAttribute('webkit-playsinline')) video.setAttribute('webkit-playsinline','');
@@ -126,12 +173,15 @@ enum ClassicPageScript {
   function setCSS() {
     const rules = [];
     if (!isAuth()) {
-      if (opt.hidePromoted) rules.push('[data-classic-ad-hidden="1"]');
+      if (opt.hidePromoted) rules.push('[data-testid="SideNav_Ads_Link"],[data-testid="adsManager"],:is(nav,[role="menu"],[data-testid="DashDrawer"],[data-testid="sidebarColumn"]) a:is([href^="https://ads.twitter.com/"],[href^="https://ads.x.com/"],[href="/i/ads"],[href="/i/ads_manager"],[href^="/i/ads/"])');
       if (opt.hideRecommendations) rules.push('[data-testid="whoToFollow"]');
-      if (opt.hidePremium) rules.push('[data-testid="premium-upsell"],[data-testid="premiumUpsell"],[data-testid="subscriptionsUpsell"],[data-testid="super-upsell"],[data-testid="premium-signup"],nav a[href="/i/premium_sign_up"],nav a[href="/i/verified-choose"],nav a[href="/i/premium"],[data-testid="sidebarColumn"] a[href="/i/premium_sign_up"],[data-testid="sidebarColumn"] a[href="/i/verified-choose"],[data-testid="SideNav_Premium_Link"]');
+      if (opt.hidePremium) rules.push('[data-testid="premiumBanner"],[data-testid="premiumPrompt"],:is([role="menu"],[data-testid="DashDrawer"]) a:is([href^="/i/premium_sign_up"],[href^="/i/verified-choose"],[href="/i/premium"]),[data-testid="premium-upsell"],[data-testid="premiumUpsell"],[data-testid="subscriptionsUpsell"],[data-testid="super-upsell"],[data-testid="premium-signup"],nav a[href="/i/premium_sign_up"],nav a[href="/i/verified-choose"],nav a[href="/i/premium"],[data-testid="sidebarColumn"] a[href="/i/premium_sign_up"],[data-testid="sidebarColumn"] a[href="/i/verified-choose"],[data-testid="SideNav_Premium_Link"]');
       if (opt.classicTerms) rules.push('header a[data-testid="AppTabBar_Logo_Link"],header a[href="/home"][aria-label="X"]');
     }
-    const css = rules.length ? rules.join(',\n') + '{display:none!important}' : '';
+    let css = rules.length ? rules.join(',\n') + '{display:none!important}' : '';
+    // Keep a measurable zero-height box for virtual list ResizeObservers.
+    // Don't modify transforms, sibling positions, scroll offsets or React keys.
+    if (!isAuth() && opt.hidePromoted) css += '[data-classic-ad-hidden]{display:block!important;box-sizing:border-box!important;height:0!important;max-height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;pointer-events:none!important}[data-classic-ad-hidden]>*{display:none!important}';
     if (style.textContent !== css) style.textContent = css;
   }
   function apply() {
@@ -141,6 +191,7 @@ enum ClassicPageScript {
     filterAds();
     if (isAuth()) return;
     configureVideos();
+    window.__classicMedia?.refresh();
     document.querySelectorAll(controls).forEach(changeText);
     if (!opt.preferFollowing || manual || attempted || !isHome()) return;
     // Only act on an actual home tab list containing both feed tabs.
@@ -167,15 +218,32 @@ enum ClassicPageScript {
   }, true);
   window.__TWITTER_CLASSIC__ = {
     diagnostic() {
-      return ['Filtro 0.2.2: ativo','Ocultar anúncios: '+(opt.hidePromoted?'sim':'não'),'Publicações no DOM: '+metrics.articles,'Células: '+metrics.cells,'Marcadores: '+metrics.markers,'Rótulos: '+metrics.labels,'Rodapés: '+metrics.footer,'Ocultos nesta tela: '+metrics.hidden].join('\n');
+      return ['Filtro 0.3.0: ativo','Ocultar anúncios: '+(opt.hidePromoted?'sim':'não'),'Tweets no DOM: '+metrics.articles,'Células: '+metrics.cells,'Marcadores: '+metrics.markers,'Rótulos: '+metrics.labels,'Rodapés: '+metrics.footer,'Ocultos nesta tela: '+metrics.hidden,'Removidos antes do layout: '+(window.__classicTimeline?.stats.removed ?? 0),'Intervalos de vídeo: '+(window.__classicTimeline?.stats.breaks ?? 0)].join('\n');
     },
     update(next, reset) {
       Object.assign(opt,next);
+      window.__classicTimeline?.update(next);
       if (reset) { manual = false; attempted = false; }
       schedule();
     }
   };
-  new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target']});
+  new MutationObserver(records=>{
+    for (const record of records) {
+      const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      if (!el) continue;
+      for (const selector of [tweetSelector,'li[data-index]','[data-testid="cellInnerDiv"]']) {
+        const target = el.closest(selector);
+        if (target) cached.delete(target);
+      }
+      for (const added of record.addedNodes) {
+        if (added.nodeType === 1) {
+          cached.delete(added);
+          added.querySelectorAll(cellSelector+','+tweetSelector).forEach(n=>cached.delete(n));
+        }
+      }
+    }
+    schedule();
+  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src']});
   window.addEventListener('popstate',schedule);
   schedule();
 })();

@@ -16,3 +16,6 @@ ios/*.p8
 # Swift Package Manager
 .swiftpm/
 .build/
+
+# Python test cache
+__pycache__/
