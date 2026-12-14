@@ -3,6 +3,16 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.8.0 · build 12
+
+O cabeçalho da home usa o passarinho azul transparente de 24 pontos. Em barras reconhecidas, o desenho acompanha avatar, abas e transmissões na rolagem. O contador informa novidades carregadas e o toque o dispensa sem levar ao topo.
+
+Escolha **Seguindo → Recente** na página oficial. O app respeita a aba do site, mantém a leitura por conta e pode incorporar lotes adicionais quando a ordem recente é reconhecida. As linhas adicionais são prévias de texto com link para o tweet completo. A cobertura depende da sessão, das respostas e das células disponibilizadas pelo site.
+
+Toque na seta de uma mídia e confirme o download. Em **Configurações → Downloads**, acompanhe a fila ou salve o resultado em Fotos ou Arquivos. A prévia de mensagens é opcional em **Notificações**. Um contador isolado atualiza o ícone por padrão. Alertas detalhados dependem de uma interação identificável na página.
+
+A [arquitetura atual](ios/README.md#versão-080) e o [roteiro de instalação e testes](ios/INSTALL-WINDOWS.md#versão-080--build-12) substituem os comportamentos antigos descritos abaixo, inclusive a seleção automática, o aviso técnico e a navegação pelo contador.
+
 ## Versão 0.7.0 · build 11
 
 **Novo Tweet** abre o editor rápido pelo widget, Atalhos, controle do sistema ou Configurações. Digite, dite pelo teclado ou escolha um anexo. **Continuar** abre o compositor oficial. Confira a conta, toque em **Inserir** e confirme no site. A publicação é sempre manual. Links e atalhos nunca enviam tweets sozinhos.

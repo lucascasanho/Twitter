@@ -12,6 +12,20 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.8.0 · build 12
+
+Use o procedimento da 0.7.0, com os três identificadores se for usar widgets e compartilhamento. O verificador atual confere os dois arquivos sem assinatura, versão 0.8.0, build 12. O IPA completo e o básico usam a mesma identidade. Guarde uma cópia da versão anterior e das mídias salvas. Evite desinstalar primeiro. O projeto não fornece perfis, APNs ou chaves de assinatura.
+
+**Roteiro no aparelho**
+
+1. Selecione Seguindo e Recente pelo site. Confira que o menu só abre ao toque. Em claro e escuro, verifique a logo no centro em relação à tela. Alterne direção, desacelere, teste Reduzir Movimento e volte ao topo. Verifique avatar, abas, adicionar timeline, transmissões, botão flutuante, áreas seguras e barra inferior.
+2. Marque uma linha de um tweet intermediário. Espere novos tweets em Wi-Fi, toque no contador, suba manualmente, confira tempos, Retweets e IDs. Compare a linha após mídia tardia, atualização manual, aba, conversa, perfil, pesquisa, logout, mudança de conta, background e reabertura. Repita após horas sem uso e desconexão. Confira lacunas e o retorno quando o original desaparecer. Observe anúncios e células vazias. Não provoque limites de rede.
+3. Baixe uma mídia permitida sem reproduzir, teste duas simultâneas e uma terceira na fila. Compare MP4, GIF e HLS, se disponíveis. Confira seleção, resolução, duração completa, sincronização de áudio e loop. Saia do tweet, minimize, bloqueie, cancele e tente novamente. Teste Fotos com permissão e recusa, Arquivos local e compartilhamento. Abra os arquivos salvos fora do app. Remova itens da fila após salvar.
+4. Com consentimento, teste eventos novos de cada tipo, repetições, tipos desativados, prévias ligadas e desligadas, Foco, som, badge, agrupamento e abertura de perfil, conversa e tweet. Teste sessão expirada, conta diferente e logout. Compare primeiro plano, suspensão, bloqueio e encerramento. Uma contagem recebida em segundo plano não tem o texto da interação.
+5. Repita os passos 4–7 da 0.7.0 e compare abertura, transições, dados, bateria e memória com Instruments. Confirme que as permissões de cada extensão são válidas. Os testes de desktop e a compilação no Actions não cobrem esse roteiro.
+
+Para rollback, use o IPA anterior assinado com a mesma equipe ou reverta os commits da entrega após beba03a em ordem inversa em development. Incremente o build em todos os targets e ajuste o verificador antes de redistribuir. Nunca force a referência remota.
+
 ### Versão 0.7.0 · build 11
 
 1. Guarde o IPA anterior. Escolha o pacote completo para testar extensões. Confira os três executáveis e os hashes com `python ios/verify_ipa.py caminho-do-artefato.zip SHA256-DO-ZIP`. Use o digest do artefato no GitHub. Os arquivos de saída ficam em dist. O script também cria um IPA básico local, sem PlugIns, antes de assinar.

@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.8.0 · build 12
+
+- Cabeçalho recolhível, vetor azul de 24 pontos e navegação inferior preservada. Retirados cliques automáticos na aba, submenu e botões de novidades.
+- Busca adaptativa pela página inicial oficial com validação de conta, lote incremental de texto, âncora com vizinhos e contador dispensável.
+- Fila de duas transferências, escolha de variantes conhecidas, verificação de vídeo e GIF e confirmação de destino. A folha pode ser fechada sem cancelar.
+- Alertas locais por interação reconhecida com deduplicação, categorias, preferência por tipo e prévias opcionais.
+- Família iPhone explícita nas duas extensões. Verificador exige também a descrição da permissão de adição ao Fotos.
+
 ## 0.7.0 · build 11
 
 - Prévia curta de perfil, pré-carregamento seletivo de miniaturas, redução de varreduras após mudanças de métricas, expiração de leitura e prévia do cache após identificar a conta.

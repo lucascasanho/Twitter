@@ -3,6 +3,7 @@ ios/Generated/Info.plist
 ios/Generated/*-Info.plist
 dist/Twitter-*-unsigned.ipa*
 dist/Twitter-*-validacao.md
+dist/header-*.png
 .DS_Store
 DerivedData/
 build/
