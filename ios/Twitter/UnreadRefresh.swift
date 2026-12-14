@@ -33,10 +33,15 @@ final class UnreadRefresh: NSObject, WKNavigationDelegate {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 guard !Task.isCancelled else { return }
                 guard view.url?.host == "x.com", view.url?.path == "/home" else { continue }
-                let value = try? await view.evaluateJavaScript("window.classicUnread?.read() ?? null",
-                                                               in: nil, in: .defaultClient)
+                // The overload with a default completion handler returns Void.
+                // Decode the actual WebKit result before resuming the task.
+                let snapshot: UnreadState? = await withCheckedContinuation { continuation in
+                    view.evaluateJavaScript("window.classicUnread?.read() ?? null", in: nil, in: .defaultClient) { result in
+                        continuation.resume(returning: UnreadState(snapshot: try? result.get()))
+                    }
+                }
                 guard !Task.isCancelled else { return }
-                guard let snapshot = UnreadState(snapshot: value), !snapshot.counts.isEmpty else { continue }
+                guard let snapshot, !snapshot.counts.isEmpty else { continue }
                 if snapshot == previous {
                     await consume(snapshot)
                     finish(true)
