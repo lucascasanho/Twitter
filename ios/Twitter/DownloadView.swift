@@ -13,8 +13,11 @@ final class DownloadModel: ObservableObject {
     private var folder: URL?
 
     func offer(_ clips: [MediaClip]) {
-        guard !clips.isEmpty, !presented else { return }
+        guard !presented else { return }
         self.clips = clips
+        if clips.isEmpty {
+            message = "O player ainda não forneceu um arquivo compatível. Dê play, aguarde alguns segundos e toque na seta novamente. Se necessário, abra o tweet e atualize a página. Lives e mídia protegida não são compatíveis."
+        }
         presented = true
     }
 
@@ -99,13 +102,16 @@ struct DownloadView: View {
                         Button { share = true } label: { Label("Compartilhar", systemImage: "square.and.arrow.up") }
                     }
                     .disabled(model.saving)
-                } else {
+                } else if !model.clips.isEmpty {
                     ForEach(model.clips.indices, id: \.self) { index in
                         let clip = model.clips[index]
                         Button { model.start(clip) } label: {
                             Label((clip.gif ? "Baixar GIF" : "Baixar vídeo") +
                                 (model.clips.count > 1 ? " \(index + 1)" : ""), systemImage: "arrow.down.circle")
                         }
+                    }
+                    if model.clips.count == 1, let clip = model.clips.first, let video = clip.videoAlternative {
+                        Button { model.start(video) } label: { Label("Baixar animação em MP4", systemImage: "film") }
                     }
                     Text("A melhor versão compatível será baixada do servidor de mídia do Twitter.").font(.footnote)
                 }

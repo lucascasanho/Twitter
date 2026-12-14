@@ -59,6 +59,44 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
     await page.evaluate(()=>document.querySelector('#ad span').textContent='Item orgânico');
     await page.waitForSelector('#ad:not([data-classic-ad-hidden])',{timeout:3000});
     assert.equal(await gap(),130);
+    await page.evaluate(()=>{
+      document.body.innerHTML = '<div data-testid="tweetTextarea_0"><div class="DraftEditor-root"><div contenteditable="true">Ola mundo</div></div></div><textarea id="unrelated"></textarea>';
+      window.webkit.messageHandlers.review = {postMessage:m=>window.request=m};
+    });
+    await page.addScriptTag({content:script('ComposerScript')});
+    const review = page.locator('[data-classic-review]');
+    assert.equal(await review.count(),1);
+    await review.tap({timeout:3000});
+    assert.equal(await page.evaluate(()=>window.request.original),'Ola mundo');
+    assert.equal(await page.evaluate(()=>window.classicReview.apply(window.request.id,'Olá, mundo!')),true);
+    assert.equal(await page.innerText('[contenteditable]'),'Olá, mundo!');
+    assert.equal(await page.evaluate(()=>window.classicReview.apply(window.request.id,'overwrite')),false);
+    assert.equal(await page.inputValue('#unrelated'),'');
+    await page.evaluate(()=>{
+      document.body.innerHTML = '<article><div style="height:160px" data-testid="videoPlayer"><video src="blob:example" poster="https://pbs.twimg.com/ext_tw_video_thumb/987/pu/img/test.jpg"></video></div></article>';
+      window.performance.getEntriesByType = ()=>[
+        {name:'https://video.twimg.com/ext_tw_video/987/pu/vid/correct.mp4?tag=12'},
+        {name:'https://video.twimg.com/ext_tw_video/988/pu/vid/wrong.mp4'}
+      ];
+    });
+    const arrow = page.locator('[data-classic-action="media"]');
+    await arrow.tap({timeout:3000});
+    assert.equal(await page.evaluate(()=>messages.at(-1).clips[0].urls[0]),'https://video.twimg.com/ext_tw_video/987/pu/vid/correct.mp4?tag=12');
+    await page.evaluate(()=>{
+      document.body.innerHTML = '<article><div data-testid="gifPlayer" style="height:160px"></div></article>';
+    });
+    await arrow.tap({timeout:3000});
+    await page.evaluate(()=>{
+      document.querySelector('[data-testid="gifPlayer"]').innerHTML = '<video src="https://video.twimg.com/tweet_video/late.mp4"></video>';
+    });
+    await page.waitForFunction(()=>messages.at(-1).clips[0]?.gif === true,null,{timeout:4000});
+    assert.equal(await page.evaluate(()=>messages.at(-1).clips[0].urls[0]),'https://video.twimg.com/tweet_video/late.mp4');
+    await page.evaluate(()=>{
+      history.pushState({},'', '/i/flow/login');
+      document.body.innerHTML = '<div data-testid="tweetTextarea_0"><textarea></textarea></div>';
+    });
+    await page.waitForTimeout(300);
+    assert.equal(await review.count(),0);
     assert.deepEqual(errors,[]);
     console.log('WebKit '+browser.version()+': fetch, XHR, layout, reuse, menu and touch passed');
   } finally { await browser.close(); }

@@ -5,43 +5,87 @@ enum MediaPageScript {
   if (!window.__classicTimeline || window.__classicMedia) return;
   const blocked = () => /^\/(?:login|signup|account|i\/flow|messages|i\/chat)(?:\/|$)/.test(location.pathname);
   const pt = () => (document.documentElement.lang || navigator.language).startsWith('pt');
-  const media = 'video,img[src*=".gif"]';
-  const player = '[data-testid="videoPlayer"],[data-testid="videoComponent"],[data-testid="gifPlayer"]';
-  function clipsFor(root,selected) {
-    const anchor = root.querySelector('a[href*="/status/"] time')?.closest('a')
-      || root.querySelector('a[href*="/status/"]');
-    const path = root.matches('article') ? anchor?.pathname : location.pathname;
-    const id = path?.match(/\/status\/(\d+)/)?.[1];
-    const clips = window.__classicTimeline.lookup(id);
-    const all = [...root.querySelectorAll(media)].filter(x=>!x.closest('[data-testid="quoteTweet"]'));
-    if (clips?.length && !selected?.closest('[data-testid="quoteTweet"]')) {
-      const index = root.matches('article') ? all.indexOf(selected) : Number(path.match(/\/video\/(\d+)/)?.[1] || 1)-1;
-      return selected && clips[index] ? [clips[index]] : clips;
+  const media = 'video,img[src*=".gif" i],img[src*="format=gif" i]';
+  const player = '[data-testid="videoPlayer"],[data-testid="videoComponent"],[data-testid="gifPlayer"],[data-testid="videoPlayerContainer"]';
+  const ignore = '[data-classic-ad-hidden],[data-testid="videoAd"],[data-testid="DMComposer"],[contenteditable],[data-testid="tweetTextarea_0"]';
+  const timeline = window.__classicTimeline;
+  const allowed = url => typeof url === 'string' &&
+    /^https:\/\/(?:video|pbs)\.twimg\.com\/[^#]+/i.test(url) &&
+    /(?:\.(?:gif|mp4|m3u8)(?:\?|$)|[?&]format=(?:gif|mp4|m3u8)(?:&|$))/i.test(url);
+  function statusID(root) {
+    const path = root.querySelector('a[href*="/status/"] time')?.closest('a')?.pathname
+      || root.querySelector('a[href*="/status/"]')?.pathname
+      || (!root.matches('article,[data-testid="quoteTweet"]') ? location.pathname : '');
+    return path.match(/\/status\/(\d+)/)?.[1];
+  }
+  function targetRoot(el) {
+    return el.closest('[data-testid="quoteTweet"],article,[role="dialog"]') || el.closest(player) || el.parentElement;
+  }
+  function resolve(el,root,searchResources) {
+    const host = el.closest(player) || el.parentElement;
+    const sources = [el.currentSrc,el.src,...Array.from(el.querySelectorAll('source'),s=>s.src)].filter(allowed);
+    const key = [el.poster,...sources,host?.querySelector('img')?.src].map(timeline.assetKey).find(Boolean);
+    const indexed = timeline.forAsset(key);
+    const clips = timeline.lookup(statusID(root)) || [];
+    const all = [...root.querySelectorAll(media)].filter(x=>targetRoot(x) === root);
+    const index = root.matches('article,[data-testid="quoteTweet"]') ? all.indexOf(el)
+      : Number(location.pathname.match(/\/video\/(\d+)/)?.[1] || 1)-1;
+    const candidate = clips[index];
+    const known = candidate?.urls.map(timeline.assetKey).find(Boolean);
+    const match = indexed || (key && known && key !== known ? null : candidate);
+    if (searchResources && key && !match) {
+      // Match only the asset actually displayed. Never infer from the last video played.
+      for (const {name} of (performance.getEntriesByType?.('resource') || []).reverse()) {
+        if (timeline.assetKey(name) === key && allowed(name) && !/\/(?:init|seg(?:ment)?)[_-]?\d*\./i.test(name))
+          sources.push(name);
+      }
     }
-    return (selected ? [selected] : all).map(el=>{
-      const urls = [el.currentSrc,el.src,...[...el.querySelectorAll('source')].map(s=>s.src)]
-        .filter(url=>url && /^https:\/\/(?:video|pbs)\.twimg\.com\/[^?#]+\.(?:gif|mp4|m3u8)(?:\?|$)/i.test(url));
-      const gif = el.matches('img') || !!el.closest('[data-testid="gifPlayer"]') ||
-        !!el.closest(player)?.querySelector('[aria-label="GIF"],[data-testid="gifBadge"]') ||
-        urls.some(url=>url.includes('/tweet_video/'));
-      return {gif,urls};
-    }).filter(c=>c.urls.length);
+    const urls = [...new Set([...(match?.urls || []),...sources].filter(allowed))].slice(0,24);
+    if (!urls.length) return null;
+    const gif = !!match?.gif || el.matches('img') || !!el.closest('[data-testid="gifPlayer"]') ||
+      !!host?.querySelector('[aria-label="GIF"],[data-testid="gifBadge"]') ||
+      urls.some(url=>/\/tweet_video\/|\.gif(?:\?|$)|[?&]format=gif/i.test(url));
+    return {gif,urls};
+  }
+  function clipsFor(root,selected) {
+    if (selected) return [resolve(selected,root,true)].filter(Boolean);
+    const clips = timeline.lookup(statusID(root));
+    return clips?.length ? clips : [...root.querySelectorAll(media)].map(x=>resolve(x,targetRoot(x),true)).filter(Boolean);
   }
   function send(clips) {
     if (!blocked()) window.webkit?.messageHandlers.classic?.postMessage({action:'media',clips});
   }
+  async function request(host) {
+    const root = targetRoot(host) || host;
+    const initial = statusID(root);
+    const original = host.matches(media) ? host : host.querySelector(media);
+    const poster = original?.poster;
+    for (let attempt=0;attempt<12;attempt++) {
+      if (!host.isConnected || blocked() || statusID(root) !== initial) return;
+      const el = host.matches(media) ? host : host.querySelector(media);
+      if (poster && el?.poster && el.poster !== poster) return;
+      const clips = el ? clipsFor(targetRoot(el),el) : timeline.lookup(initial);
+      if (clips?.length) { send(clips); return; }
+      await new Promise(r=>setTimeout(r,250));
+    }
+    if (host.isConnected && statusID(root) === initial) send([]);
+  }
   const actions = new WeakMap();
   function button(host,id,label,action,overlay=false) {
     if (!host) return;
-    const existing = host.querySelector('[data-classic-action="'+id+'"]');
+    if (overlay && getComputedStyle(host).position === 'static') host.style.position='relative';
+    const existing = host.querySelector(':scope > [data-classic-action="'+id+'"]');
     if (existing) { actions.set(existing,action); return; }
     const b = document.createElement('button');
     b.type='button';
     b.dataset.classicAction=id;
     b.textContent=label;
     b.style.cssText='border:0;font:600 15px -apple-system;padding:12px;background:transparent;color:inherit;text-align:start;cursor:pointer;';
-    if (overlay) b.style.cssText+='position:absolute;right:8px;top:12%;z-index:10;background:#101010bb;color:white;border-radius:20px;';
+    if (overlay) b.style.cssText+='position:absolute;right:8px;top:8px;z-index:99;pointer-events:auto;background:#101010cc;color:white;border-radius:22px;min-height:40px;min-width:40px;line-height:16px;';
     else b.setAttribute('role','menuitem');
+    b.setAttribute('aria-label',label);
+    if (overlay) b.textContent='↓';
+    b.addEventListener('pointerdown',e=>e.stopPropagation());
     actions.set(b,action);
     b.addEventListener('click',e=>{
       e.stopPropagation();
@@ -54,7 +98,7 @@ enum MediaPageScript {
     if (!e.isTrusted || blocked() || !(e.target instanceof Element)) return;
     const more = e.target.closest('[data-testid="caret"],button[aria-label="More"],button[aria-label="Mais"]');
     const article = more?.closest('article');
-    if (more) current = article ? clipsFor(article) : null;
+    if (more) current = article;
     else if (!e.target.closest('[role="menu"],[data-testid="Dropdown"]')) current = null;
   },true);
   // iOS may never emit contextmenu for inline videos. Cancel on scrolling,
@@ -71,7 +115,7 @@ enum MediaPageScript {
     const src = el.currentSrc;
     timer = setTimeout(()=>{
       if (!start || !el.isConnected || el.currentSrc !== src) return;
-      const clips = clipsFor(el.closest('article,[role="dialog"]') || el.parentElement,el);
+      const clips = clipsFor(targetRoot(el),el);
       if (clips.length) send(clips);
       stop();
     },550);
@@ -85,37 +129,41 @@ enum MediaPageScript {
     if (!e.isTrusted || blocked() || !(e.target instanceof Element)) return;
     const el = e.target.closest(media) || e.target.closest(player)?.querySelector(media);
     if (!el) return;
-    const root = el.closest('article,[role="dialog"]') || el.parentElement;
+    const root = targetRoot(el);
     const clips = clipsFor(root,el);
     if (clips.length) { e.preventDefault(); send(clips); }
   },true);
   window.__classicMedia = {refresh(){
-    if (blocked()) return;
+    if (blocked()) {
+      document.querySelectorAll('[data-classic-action="media"],[data-classic-action="download"]').forEach(b=>b.remove());
+      return;
+    }
     const label = pt() ? '↓ Baixar mídia' : '↓ Download media';
     const menu = document.querySelector('[role="menu"],[data-testid="Dropdown"]');
-    if (!current?.length || !menu) {
+    if (!current?.isConnected || !menu) {
       document.querySelectorAll('[data-classic-action="download"]').forEach(b=>b.remove());
     }
-    if (current?.length && menu) {
-      const snapshot = current;
-      button(menu,'download',label,()=>send(snapshot));
+    if (current?.isConnected && menu && (current.querySelector(media+','+player) || timeline.lookup(statusID(current)))) {
+      const article = current;
+      button(menu,'download',label,()=>send(clipsFor(article)));
     }
     const drawer = document.querySelector('[data-testid="DashDrawer"] nav, [data-testid="DashDrawer"] [role="navigation"], [data-testid="DashDrawer"]');
     if (drawer) button(drawer.querySelector('nav,[role="navigation"]') || drawer,'settings',
       pt() ? 'Configurações do Twitter' : 'Twitter settings',
       ()=>window.webkit?.messageHandlers.classic?.postMessage({action:'settings'}));
-    document.querySelectorAll('[data-classic-action="media"]').forEach(b=>{
-      if (!b.parentElement.querySelector(media)) b.remove();
-    });
+    const hosts = new Set();
     for (const el of document.querySelectorAll(media)) {
       const host = el.closest(player) || el.parentElement;
-      if (!host || host.closest('[data-classic-ad-hidden]') || host.matches('body,html')) continue;
-      const root = el.closest('article,[role="dialog"]') || host;
-      if (clipsFor(root,el).length) button(host,'media',label,()=>{
-        const target = host.querySelector(media);
-        if (target) send(clipsFor(target.closest('article,[role="dialog"]') || host,target));
-      },true);
-      else host.querySelector('[data-classic-action="media"]')?.remove();
+      if (host && !host.matches('body,html')) hosts.add(host);
+    }
+    for (const host of document.querySelectorAll(player)) {
+      if (!host.querySelector(media+','+player)) hosts.add(host);
+    }
+    document.querySelectorAll('[data-classic-action="media"]').forEach(b=>{
+      if (!hosts.has(b.parentElement) || b.parentElement.closest(ignore)) b.remove();
+    });
+    for (const host of hosts) {
+      if (!host.closest(ignore)) button(host,'media',label,()=>request(host),true);
     }
   }};
 })();

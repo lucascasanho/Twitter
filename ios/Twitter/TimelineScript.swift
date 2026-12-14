@@ -7,10 +7,23 @@ enum TimelineScript {
   const hosts = ['x.com','twitter.com','www.x.com','www.twitter.com'];
   if (location.protocol !== 'https:' || !hosts.includes(location.hostname) || window.__classicTimeline) return;
   const media = new Map();
+  const byAsset = new Map();
+  function assetKey(raw) {
+    if (typeof raw !== 'string') return;
+    const path = raw.match(/^https:\/\/(?:video|pbs)\.twimg\.com\/([^?#]+)/i)?.[1];
+    return path?.match(/^(?:ext_tw_video|amplify_video)(?:_thumb)?\/(\d+)\//)?.[1]
+      || path?.match(/^tweet_video(?:_thumb)?\/([\w-]+)\./)?.[1];
+  }
+  function index(map,key,value,limit) {
+    if (!key) return;
+    map.delete(key);
+    map.set(key,value);
+    if (map.size > limit) map.delete(map.keys().next().value);
+  }
   const stats = { removed:0, breaks:0, failed:0 };
   let options = { hidePromoted:true, hidePremium:true };
   window.__classicTimeline = {
-    stats, lookup:id => media.get(id),
+    stats, lookup:id => media.get(id), assetKey, forAsset:key => byAsset.get(key),
     update:next => { options = {...options,...next}; }
   };
   function eligible(raw) {
@@ -22,24 +35,27 @@ enum TimelineScript {
         && !/auth|login|messages|\/dm\/|settings|upload|create|delete|update|mutation/i.test(u.pathname);
     } catch { return false; }
   }
-  function remember(tweet) {
-    const id = tweet.id_str;
-    if (!/^\d+$/.test(id || '')) return;
-    const items = tweet.extended_entities?.media ?? tweet.entities?.media;
+  function remember(tweet,parentID) {
+    const id = tweet.id_str || tweet.rest_id || parentID;
+    const items = tweet.extended_entities?.media ?? tweet.entities?.media ?? tweet.mediaDetails;
     if (!Array.isArray(items)) return;
     const clips = [];
     for (const item of items) {
       if (!['video','animated_gif'].includes(item?.type)) continue;
-      const variants = Array.isArray(item.video_info?.variants) ? item.video_info.variants : [];
-      const urls = variants.filter(v=>typeof v?.url === 'string')
+      const variants = item.video_info?.variants ?? item.videoInfo?.variants ?? [];
+      if (!Array.isArray(variants)) continue;
+      const urls = variants.filter(v=>typeof v?.url === 'string' && /^https:\/\/(?:video|pbs)\.twimg\.com\//i.test(v.url))
         .sort((a,b)=>(b.bitrate || 0)-(a.bitrate || 0)).map(v=>v.url);
       if (item.media_url_https?.split('?')[0].endsWith('.gif')) urls.unshift(item.media_url_https);
-      if (urls.length) clips.push({ gif:item.type === 'animated_gif', urls:urls.slice(0,24) });
+      if (!urls.length) continue;
+      const clip = {gif:item.type === 'animated_gif', urls:[...new Set(urls)].slice(0,24)};
+      clips.push(clip);
+      for (const key of [item.id_str, item.media_key?.split('_').pop(), assetKey(item.media_url_https), ...urls.map(assetKey)]) {
+        index(byAsset,key,clip,640);
+      }
     }
     if (!clips.length) return;
-    media.delete(id);
-    media.set(id,clips);
-    if (media.size > 160) media.delete(media.keys().next().value);
+    if (/^\d+$/.test(id || '')) index(media,id,clips,240);
   }
   // Only follow presentation wrappers. Never inspect quoted tweets, user
   // verification, arbitrary text or generic placement tracking as ad signals.
@@ -78,10 +94,10 @@ enum TimelineScript {
     if (removed && separator(kept.at(-1))) kept.pop();
     if (kept.length !== list.length) list.splice(0,list.length,...kept);
   }
-  function visit(node,depth=0) {
+  function visit(node,depth=0,parentID) {
     if (!node || typeof node !== 'object' || depth > 55) return;
     if (Array.isArray(node)) { for (const x of node) visit(x,depth+1); return; }
-    if (node.extended_entities || node.entities?.media) remember(node);
+    if (node.extended_entities || node.entities?.media || node.mediaDetails) remember(node,parentID);
     for (const key of Object.keys(node)) {
       const value = node[key];
       if (!value || typeof value !== 'object') continue;
@@ -101,7 +117,7 @@ enum TimelineScript {
           }
         }
       }
-      visit(value,depth+1);
+      visit(value,depth+1,key === 'legacy' ? node.rest_id : undefined);
     }
   }
   function process(data) {
@@ -109,7 +125,7 @@ enum TimelineScript {
     return data;
   }
   function processText(text) {
-    if (typeof text !== 'string' || !/"(?:entries|instructions|moduleItems|extended_entities|video_ads|videoAds|ad_breaks|adBreaks|\w+RollAds|\w+roll_ads)"/.test(text)) return text;
+    if (typeof text !== 'string' || !/"(?:entries|instructions|moduleItems|extended_entities|mediaDetails|video_info|video_ads|videoAds|ad_breaks|adBreaks|\w+RollAds|\w+roll_ads)"/.test(text)) return text;
     try {
       const n = stats.removed + stats.breaks;
       const data = process(JSON.parse(text));

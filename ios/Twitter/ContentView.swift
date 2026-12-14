@@ -15,6 +15,9 @@ struct ContentView: View {
     @AppStorage("preferFollowing") private var preferFollowing = true
     @State private var refreshID = UUID()
     @StateObject private var downloads = DownloadModel()
+    @StateObject private var review = ReviewModel()
+    @AppStorage("offeredNotificationsV2") private var offeredNotifications = false
+    @State private var offeringNotifications = false
     @State private var showingSettings = false
     @State private var isLoading = false
     @State private var loadError: String?
@@ -26,6 +29,7 @@ struct ContentView: View {
                 observeUnread: notifications.preferences.enabled,
                 destination: notifications.destination,
                 downloads: downloads,
+                review: review,
                 showingSettings: $showingSettings,
                 hidePromoted: filterPromoted,
                 hideRecommendations: filterRecommendations,
@@ -65,6 +69,43 @@ struct ContentView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 .padding()
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if notifications.total > 0 && !isLoading && loadError == nil && !review.presented {
+                Button {
+                    notifications.openUnread()
+                } label: {
+                    Label(notifications.total == 1 ? "1 aviso não lido" : "\(notifications.total) avisos não lidos", systemImage: "bell.fill")
+                        .font(.subheadline.bold()).monospacedDigit()
+                        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.blue.opacity(0.10)).foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+        .task {
+            await notifications.updatePermission()
+            if !offeredNotifications && !notifications.preferences.enabled && notifications.canAsk {
+                offeringNotifications = true
+            }
+        }
+        .alert("Receber notificações?", isPresented: $offeringNotifications) {
+            Button("Ativar com verificação em segundo plano") {
+                offeredNotifications = true
+                Task {
+                    await notifications.enable()
+                    if notifications.preferences.enabled { notifications.preferences.background = true }
+                }
+            }
+            Button("Ativar apenas durante o uso") {
+                offeredNotifications = true
+                Task { await notifications.enable() }
+            }
+            Button("Agora não", role: .cancel) { offeredNotifications = true }
+        } message: {
+            Text("Receba avisos na Tela Bloqueada, na Central de Notificações e no ícone. Em segundo plano, o app usa dados para verificar o site quando o iOS permitir.")
+        }
+        .sheet(isPresented: $review.presented, onDismiss: review.clear) {
+            TweetReview(model: review)
         }
         .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
             DownloadView(model: downloads)

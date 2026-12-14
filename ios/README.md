@@ -4,6 +4,8 @@ Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter
 
 ## Arquitetura e funcionalidades
 
+- ComposerScript registra o botão de revisão fora da área editável e mantém referência temporária ao rascunho escolhido. TweetReview usa UITextChecker e, opcionalmente, outro WKWebView com a sessão padrão para o Grok. A troca de texto requer interação explícita. Não há chave de IA, envio automático nem persistência dos textos de revisão no app.
+- MediaPageScript associa o player a variantes por tweet ou identificador da mídia, inclusive pelo poster e pelos recursos que o site já carregou. O botão pode surgir antes da mídia. O painel nativo diferencia falta de arquivo, falha de rede e recusa do CDN. A presença do botão não garante uma fonte compatível.
 - NotificationService usa UserNotifications e guarda localmente só preferências e contagens de atividade e mensagens. UnreadState mantém a primeira leitura silenciosa, compara cada aba separadamente e calcula o número no ícone. UnreadScript executa em um mundo isolado do WebKit e lê apenas indicadores da navegação.
 - UnreadRefresh usa BGAppRefreshTask opcional. A partir de 30 minutos da solicitação, o iOS pode permitir uma visita à página inicial com o mesmo armazenamento local. A verificação termina ao estabilizar, expirar ou voltar ao primeiro plano. Não abre mensagens, não recebe push remoto e não garante periodicidade.
 - ContentView fornece a navegação, aparência, configurações e estados de carregamento/erro.

@@ -29,6 +29,7 @@ enum UnreadTests {
         precondition(state.badge(for: preferences) == 7)
         preferences.badge = false
         precondition(state.badge(for: preferences) == 0)
+        precondition(state.total(for: preferences) == 7)
         preferences.alerts = true
         precondition(receive(["logout": true]).isEmpty)
         precondition(state.counts.isEmpty)

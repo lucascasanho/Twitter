@@ -32,6 +32,16 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     @Published private(set) var requesting = false
     @Published var destination: Inbox?
     @Published var feedback: String?
+    @Published private(set) var testStatus: String?
+    @Published private(set) var lastRead: Date?
+    @Published private(set) var backgroundAllowed = false
+    private var testDate: Date?
+    var canAsk: Bool { settings?.authorizationStatus == .notDetermined }
+    var total: Int { state.total(for: preferences) }
+
+    func openUnread() {
+        destination = preferences.includes(.activity) && state.counts[.activity, default: 0] > 0 ? .activity : .messages
+    }
 
     override init() {
         let defaults = UserDefaults.standard
@@ -62,7 +72,10 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     }
 
     func updatePermission() async {
+        center.delegate = self
         settings = await center.notificationSettings()
+        backgroundAllowed = UIApplication.shared.backgroundRefreshStatus == .available
+        await checkTest()
         if (settings?.authorizationStatus == .denied || settings?.authorizationStatus == .notDetermined) && preferences.enabled {
             preferences.enabled = false
         } else if preferences.enabled {
@@ -86,6 +99,7 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
 
     func receive(_ snapshot: UnreadState) {
         guard preferences.enabled else { return }
+        lastRead = snapshot.counts.isEmpty ? nil : Date()
         let previous = state
         var current = previous
         let increased = current.merge(snapshot, preferences: preferences)
@@ -127,6 +141,8 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
                 let content = UNMutableNotificationContent()
                 content.title = inbox.title
                 content.body = inbox.summary(count)
+                content.interruptionLevel = .active
+                if preferences.badge { content.badge = NSNumber(value: state.badge(for: preferences)) }
                 content.threadIdentifier = inbox.identifier
                 if preferences.sound { content.sound = .default }
                 do {
@@ -139,16 +155,46 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     }
 
     func testAlert() async {
+        await updatePermission()
+        guard preferences.enabled, preferences.alerts else { return }
+        let now = Date()
+        testDate = now
+        testStatus = "Agendando…"
+        center.removeDeliveredNotifications(withIdentifiers: ["twitter.test"])
         let content = UNMutableNotificationContent()
         content.title = "Teste do Twitter"
         content.body = "Os alertas locais estão funcionando."
+        content.interruptionLevel = .active
         if preferences.sound { content.sound = .default }
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
         do {
             try await center.add(UNNotificationRequest(identifier: "twitter.test", content: content, trigger: trigger))
-            feedback = "Teste agendado para daqui a 5 segundos."
+            await checkTest()
+            Task {
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                if testDate == now { await checkTest() }
+            }
         } catch {
-            feedback = "Não foi possível agendar o teste."
+            testDate = nil
+            testStatus = "O iOS recusou o teste. \(error.localizedDescription)"
+        }
+    }
+
+    private func checkTest() async {
+        guard let start = testDate else { return }
+        let pending = await center.pendingNotificationRequests()
+        let delivered = await center.deliveredNotifications()
+        guard testDate == start else { return }
+        if delivered.contains(where: { $0.request.identifier == "twitter.test" && $0.date >= start }) {
+            testStatus = "O iOS registrou o teste na Central de Notificações."
+            testDate = nil
+        } else if pending.contains(where: { $0.identifier == "twitter.test" }) {
+            testStatus = "O iOS aceitou o teste. Bloqueie a tela e aguarde 10 segundos."
+        } else if start.timeIntervalSinceNow < -10 {
+            testStatus = "O teste saiu da fila e não está na Central. Se não o dispensou, verifique Foco, Resumo Agendado e os ajustes abaixo."
+            testDate = nil
+        } else {
+            testStatus = "O iOS recebeu o pedido. Bloqueie a tela por 10 segundos."
         }
     }
 
@@ -162,6 +208,14 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
                                              didReceive response: UNNotificationResponse,
                                              withCompletionHandler completionHandler: @escaping () -> Void) {
         let id = response.notification.request.identifier
+        if id == "twitter.test" {
+            Task { @MainActor in
+                testDate = nil
+                testStatus = "Teste recebido e aberto."
+                completionHandler()
+            }
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let inbox = Inbox.allCases.first(where: { $0.identifier == id }) else {
             completionHandler()

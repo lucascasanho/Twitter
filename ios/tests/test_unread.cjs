@@ -20,6 +20,13 @@ module.exports = async function testUnread() {
     const nav = w.document.querySelector('#nav');
     const read = () => JSON.parse(JSON.stringify(w.classicUnread.read()));
     assert.equal(read(),null);
+    w.document.title = '(7) Página inicial / X';
+    assert.deepEqual(read(),{activity:7,messages:null});
+    nav.innerHTML = '<a href="/messages" data-count="3">Mensagens</a>';
+    assert.deepEqual(read(),{activity:4,messages:3});
+    w.document.title = 'Home / X';
+    assert.deepEqual(read(),{activity:0,messages:3});
+    w.document.title = '';
     nav.innerHTML = '<a data-testid="AppTabBar_Notifications_Link" aria-label="Notificações (2 não lidas)"></a>';
     assert.deepEqual(read(),{activity:2,messages:null});
     nav.innerHTML += '<a href="/i/chat" aria-label="Messages"><span>20+</span>Messages</a>';

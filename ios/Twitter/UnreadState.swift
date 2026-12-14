@@ -49,9 +49,12 @@ struct UnreadState: Codable, Equatable {
         if counts.isEmpty { return nil }
     }
 
-    func badge(for preferences: NotificationPreferences) -> Int {
-        guard preferences.badge else { return 0 }
+    func total(for preferences: NotificationPreferences) -> Int {
         return counts.reduce(0) { $0 + (preferences.includes($1.key) ? $1.value : 0) }
+    }
+
+    func badge(for preferences: NotificationPreferences) -> Int {
+        preferences.badge ? total(for: preferences) : 0
     }
 
     // Missing controls are unknown. Only a signed-out snapshot clears both baselines.

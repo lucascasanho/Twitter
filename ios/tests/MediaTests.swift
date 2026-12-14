@@ -11,6 +11,10 @@ struct MediaTests {
         let base = "https://video.twimg.com/"
         let clip = MediaClip(["gif": true, "urls": [base+"a.m3u8",base+"b.mp4",base+"c.gif","https://evil.example/a.gif"]])!
         precondition(clip.sources.map(\.pathExtension) == ["gif","mp4","m3u8"])
+        precondition(clip.videoAlternative?.sources.map(\.pathExtension) == ["mp4","m3u8"])
+        let queryGIF = MediaClip(["gif":true,"urls":["https://pbs.twimg.com/media/abc?format=gif&name=orig"]])!
+        precondition(queryGIF.videoAlternative == nil)
+        precondition(MediaClip.format(queryGIF.sources[0]) == "gif")
         for bad in ["http://video.twimg.com/a.mp4","https://video.twimg.com.evil.example/a.mp4","https://user@video.twimg.com/a.mp4"] {
             precondition(MediaClip(["gif":false,"urls":[bad]]) == nil)
         }
@@ -81,6 +85,10 @@ struct MediaTests {
             return try await MediaTransfer.run(item, in: dir, loader: loader) { _ in }
         }
         let copy = try await transfer("video.mp4")
+        let fallback = MediaClip(["gif":false,"urls":[base+"missing.mp4",base+"video.mp4"]])!
+        let fallbackURL = try await MediaTransfer.run(fallback, in: dir, loader: loader) { _ in }
+        let fallbackData = try Data(contentsOf: fallbackURL)
+        precondition(fallbackData == original)
         let bytes = try Data(contentsOf: copy)
         precondition(bytes == original)
         let direct = try await transfer("original.gif", gif: true)

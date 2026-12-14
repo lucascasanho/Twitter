@@ -6,6 +6,7 @@ struct TwitterWebView: UIViewRepresentable {
     let observeUnread: Bool
     let destination: Inbox?
     let downloads: DownloadModel
+    let review: ReviewModel
     @Binding var showingSettings: Bool
     let hidePromoted: Bool
     let hideRecommendations: Bool
@@ -19,13 +20,14 @@ struct TwitterWebView: UIViewRepresentable {
     @Binding var loadError: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(notifications: notifications, downloads: downloads, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
+        Coordinator(notifications: notifications, downloads: downloads, review: review, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let contentController = WKUserContentController()
         contentController.add(context.coordinator, name: "classic")
         contentController.add(context.coordinator, contentWorld: .defaultClient, name: "unread")
+        contentController.add(context.coordinator, contentWorld: .defaultClient, name: "review")
         context.coordinator.observing = observeUnread
         context.coordinator.installScripts(on: contentController, options: optionsScript)
 
@@ -94,7 +96,7 @@ struct TwitterWebView: UIViewRepresentable {
         if changed {
             context.coordinator.installScripts(on: webView.configuration.userContentController, options: optionsScript)
         }
-        if let destination, !downloads.presented {
+        if let destination, !downloads.presented, !review.presented {
             context.coordinator.open(destination, in: webView)
             return
         }
@@ -109,6 +111,7 @@ struct TwitterWebView: UIViewRepresentable {
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "unread", contentWorld: .defaultClient)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "review", contentWorld: .defaultClient)
         webView.navigationDelegate = nil
     }
 
@@ -118,6 +121,7 @@ struct TwitterWebView: UIViewRepresentable {
         var observing = false
         private var opening = false
         private let downloads: DownloadModel
+        private let review: ReviewModel
         private let settings: Binding<Bool>
         private let hosts = ["x.com", "twitter.com", "www.x.com", "www.twitter.com"]
 
@@ -128,6 +132,8 @@ struct TwitterWebView: UIViewRepresentable {
                 + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
             controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
+                                                   forMainFrameOnly: true, in: .defaultClient))
             if observing {
                 controller.addUserScript(WKUserScript(source: UnreadScript.source + "\nwindow.classicUnread?.watch(true);",
                                                        injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
@@ -191,7 +197,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         @objc func openSettings() {
-            if !downloads.presented { settings.wrappedValue = true }
+            if !downloads.presented && !review.presented { settings.wrappedValue = true }
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -205,7 +211,11 @@ struct TwitterWebView: UIViewRepresentable {
                 notifications.receive(snapshot)
                 return
             }
-            guard !settings.wrappedValue, !downloads.presented else { return }
+            guard !settings.wrappedValue, !downloads.presented, !review.presented else { return }
+            if message.name == "review", let webView {
+                review.begin(body, in: webView)
+                return
+            }
             switch body["action"] as? String {
             case "settings": openSettings()
             case "media":
@@ -242,7 +252,8 @@ struct TwitterWebView: UIViewRepresentable {
         private let isLoading: Binding<Bool>
         private let loadError: Binding<String?>
 
-        init(notifications: NotificationService, downloads: DownloadModel, settings: Binding<Bool>, isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+        init(notifications: NotificationService, downloads: DownloadModel, review: ReviewModel, settings: Binding<Bool>, isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+            self.review = review
             self.notifications = notifications
             self.diagnosticText = diagnosticText
             self.downloads = downloads

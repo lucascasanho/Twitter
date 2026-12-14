@@ -12,6 +12,16 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.5.0 · build 8
+
+Use o Sideloadly com o mesmo Apple ID e identificador da versão instalada. Assine o novo IPA e instale por cima da versão anterior.
+
+1. Abra **Configurações → Notificações**. Se usava a versão anterior, confira se **Permitir notificações**, **Alertas do iPhone**, **Número no ícone** e **Verificar em segundo plano** estão ativos. Abra os Ajustes do iPhone e autorize Tela Bloqueada, Central de Notificações, Banners, Sons e Avisos. Teste com entrega imediata e sem Foco.
+2. Toque em **Enviar alerta de teste**. Assim que o pedido for aceito, bloqueie a tela e aguarde pelo menos dez segundos. Antes de dispensar o alerta, volte ao app pelo ícone e confira o diagnóstico na mesma tela. Se não apareceu, anote o resultado e quais permissões estão desativadas. O teste é local e independe do X.
+3. Acesse a página inicial com sessão ativa. Confira a hora da última sincronização e os contadores. A primeira leitura não gera alerta. Peça uma nova interação e compare o total do site com o número no app e no ícone. O iOS decide quando executar verificações em segundo plano. O Sideloadly com Apple ID gratuito não habilita push remoto via APNs.
+4. No compositor, experimente **✦ Revisar**. Confira ortografia, emojis, links e menções. Para IA, toque em **Revisar com o Grok → Inserir pedido**, confira e envie no Grok. Selecione só a resposta e toque em **Usar seleção → Aplicar**. Se o site mudou, use copiar e colar. Confira o resultado antes de publicar.
+5. Em um tweet com vídeo ou GIF, toque na seta, escolha a mídia e salve em Fotos ou Arquivos. Se não houver link, inicie a reprodução e tente novamente. Para animações, teste também o MP4. Se a seta não aparecer na tela cheia do iOS, retorne ao player do tweet. Para relatar falhas, anote a mensagem do painel e se o player estava no feed, numa citação ou no tweet aberto. Não envie cookies nem links temporários do CDN.
+
 ### Versão 0.4.0 · build 7
 
 Instale sobre a versão anterior com o mesmo identificador e assinatura. Confira o pássaro branco centralizado e siga estes testes.

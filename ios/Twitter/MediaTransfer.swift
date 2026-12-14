@@ -12,6 +12,18 @@ struct MediaClip {
             && url.user == nil && url.password == nil && url.port == nil && url.fragment == nil
     }
 
+    static func format(_ url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        if ["mp4","gif","m3u8"].contains(ext) { return ext }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "format" })?.value?.lowercased() ?? ""
+    }
+
+    var videoAlternative: MediaClip? {
+        guard gif else { return nil }
+        return MediaClip(["gif": false, "urls": sources.map(\.absoluteString)])
+    }
+
     init?(_ body: [String: Any]) {
         guard let strings = body["urls"] as? [String], let animated = body["gif"] as? Bool else { return nil }
         let urls = strings.prefix(24).compactMap { $0.utf8.count <= 4096 ? URL(string: $0) : nil }
@@ -19,20 +31,22 @@ struct MediaClip {
         gif = animated
         // The page passes variants in descending bitrate order. Keep that order within each format.
         sources = (animated ? ["gif", "mp4", "m3u8"] : ["mp4", "m3u8"]).flatMap { ext in
-            urls.filter { $0.pathExtension.lowercased() == ext }
+            urls.filter { Self.format($0) == ext }
         }
         if sources.isEmpty { return nil }
     }
 }
 
 enum MediaError: LocalizedError {
-    case invalid, unsupported, tooLarge, photos
+    case invalid, unsupported, tooLarge, photos, expired, http(Int)
     var errorDescription: String? {
         switch self {
         case .invalid: return "A mídia está indisponível, incompleta ou em um formato inválido."
         case .unsupported: return "Esta transmissão não oferece um MP4 ou HLS fMP4 compatível."
         case .tooLarge: return "A mídia excede o limite de tamanho ou duração para processamento local."
         case .photos: return "Permita adicionar itens ao Fotos nos Ajustes ou escolha Arquivos."
+        case .expired: return "O servidor recusou o link ou a mídia expirou. Abra o tweet, puxe para atualizar e tente de novo."
+        case .http(let status): return "O servidor de mídia respondeu com HTTP \(status). Tente novamente mais tarde."
         }
     }
 }
@@ -49,7 +63,9 @@ private final class TransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
+        // Allow CDN redirects only. Never forward cookies, credentials or headers.
+        guard let url = request.url, MediaClip.allowed(url) else { completionHandler(nil); return }
+        completionHandler(URLRequest(url: url))
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
@@ -73,9 +89,16 @@ enum MediaTransfer {
         let delegate = TransferDelegate(limit: limit, report: report)
         let (file, response) = try await session.download(for: URLRequest(url: url), delegate: delegate)
         do {
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url else {
+            guard let http = response as? HTTPURLResponse, let final = http.url, MediaClip.allowed(final) else {
                 throw MediaError.invalid
             }
+            if [401,403,404,410].contains(http.statusCode) { throw MediaError.expired }
+            if http.statusCode == 206 {
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size > 0, http.value(forHTTPHeaderField: "Content-Range") == "bytes 0-\(size - 1)/\(size)" else {
+                    throw MediaError.invalid
+                }
+            } else if http.statusCode != 200 { throw MediaError.http(http.statusCode) }
             guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= limit else { throw MediaError.tooLarge }
             try Task.checkCancellation()
             return file
@@ -103,7 +126,7 @@ enum MediaTransfer {
             let weight = clip.gif ? 0.4 : 1.0
             do {
                 report(0)
-                switch source.pathExtension.lowercased() {
+                switch MediaClip.format(source) {
                 case "gif":
                     let temp = try await loader(source, session, 64 * 1024 * 1024, report)
                     defer { try? FileManager.default.removeItem(at: temp) }
