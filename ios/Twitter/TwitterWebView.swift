@@ -42,6 +42,7 @@ struct TwitterWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         reading.view = webView
+        context.coordinator.preload.start(webView)
         context.coordinator.options = optionsScript
         context.coordinator.activationID = activationID
         context.coordinator.diagnosticID = diagnosticID
@@ -121,6 +122,7 @@ struct TwitterWebView: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         weak var webView: WKWebView?
+        let preload = PreloadPolicy()
         private let notifications: NotificationService
         var observing = false
         private var opening = false
@@ -136,7 +138,7 @@ struct TwitterWebView: UIViewRepresentable {
                 + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
             controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            controller.addUserScript(WKUserScript(source: ReadingScript.source, injectionTime: .atDocumentEnd,
+            controller.addUserScript(WKUserScript(source: ReadingScript.source + "\n" + NavigationScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
             controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
@@ -285,6 +287,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            preload.apply()
             webView.scrollView.refreshControl?.endRefreshing()
             applyOptions(to: webView)
             isLoading.wrappedValue = false

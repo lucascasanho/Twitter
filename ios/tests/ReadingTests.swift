@@ -34,5 +34,7 @@ struct ReadingTests {
             cache.merge(batch(owner, 1, 4))
         }
         precondition(cache.feeds.count == 3 && cache.select("first") == nil)
+        cache.expire()
+        precondition(cache.feeds.isEmpty && cache.current == nil)
     }
 }

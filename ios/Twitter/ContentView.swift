@@ -48,7 +48,19 @@ struct ContentView: View {
             .id(refreshID)
             .ignoresSafeArea(edges: .bottom)
 
-            if isLoading {
+            if !reading.preview.isEmpty && loadError == nil {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Leitura salva · Atualizando", systemImage: "clock")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(reading.preview) { row in
+                        Text(verbatim: row.author).font(.headline).lineLimit(1)
+                        Text(verbatim: row.text).lineLimit(3)
+                        Divider()
+                    }
+                }
+                .padding().background(Color(uiColor: .systemBackground)).padding(.top, 96)
+                .allowsHitTesting(false)
+            } else if isLoading {
                 ProgressView("Carregando…")
                     .padding(12)
                     .background(.regularMaterial, in: Capsule())

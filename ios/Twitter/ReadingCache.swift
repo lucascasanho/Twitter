@@ -23,6 +23,7 @@ struct ReadingCache: Codable {
         let time: Double
         let author: String
         let text: String
+        var savedAt: Date? = nil
     }
 
     struct Update: Codable {
@@ -36,6 +37,17 @@ struct ReadingCache: Codable {
     private(set) var feeds: [Update] = []
     private(set) var current: String?
     static let timeline = "following-recent-v1"
+
+    mutating func expire(now: Date = Date()) {
+        let cutoff = now.addingTimeInterval(-7 * 86400)
+        feeds = feeds.compactMap { feed in
+            let last = Date(timeIntervalSince1970: feed.anchor.readAt / 1000)
+            guard last >= cutoff else { return nil }
+            let rows = feed.tweets.filter { ($0.savedAt ?? last) >= cutoff }
+            return Update(owner: feed.owner, anchor: feed.anchor, head: feed.head, gap: feed.gap, tweets: rows)
+        }
+        if !feeds.contains(where: { $0.owner == current }) { current = nil }
+    }
 
     static func valid(_ owner: String) -> Bool {
         owner.range(of: #"^[a-z0-9_]{1,15}$"#, options: .regularExpression) != nil
@@ -56,7 +68,9 @@ struct ReadingCache: Codable {
         var tweets = Dictionary(uniqueKeysWithValues: (prior?.tweets ?? []).map { ($0.id, $0) })
         for row in input.tweets where Point(id: row.id, time: row.time).valid {
             guard row.text.utf8.count <= 12_000, row.author.utf8.count <= 560 else { continue }
-            tweets[row.id] = row
+            var copy = row
+            copy.savedAt = Date()
+            tweets[row.id] = copy
         }
         let ordered = tweets.values.sorted {
             if $0.time != $1.time { return $0.time > $1.time }

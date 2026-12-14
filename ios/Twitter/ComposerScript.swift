@@ -77,7 +77,10 @@ enum ComposerScript {
   function schedule() {
     if (!scheduled) scheduled=setTimeout(()=>{scheduled=null;refresh();},100);
   }
-  new MutationObserver(schedule).observe(document.documentElement,{childList:true,characterData:true,subtree:true,
+  new MutationObserver(records=>{
+    if (lastEditor || shown || records.some(r=>r.type!=='characterData' ||
+        r.target.parentElement?.closest(scope))) schedule();
+  }).observe(document.documentElement,{childList:true,characterData:true,subtree:true,
     attributes:true,attributeFilter:['data-testid','contenteditable','aria-hidden','hidden']});
   for (const type of ['input','focusin','focusout','scroll','visibilitychange']) document.addEventListener(type,schedule,true);
   for (const type of ['pageshow','popstate','resize']) window.addEventListener(type,schedule);

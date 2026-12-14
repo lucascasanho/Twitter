@@ -26,7 +26,7 @@ enum ReadingScript {
     return {...point(r),author:read('[data-testid="User-Name"],[data-testid="UserName"]').slice(0,140),
       text:read('[data-testid="tweetText"]').slice(0,3000)};
   }
-  let owner, anchor, head, gap, lost, loading, wasActive = false, signedOut = false;
+  let owner, anchor, head, gap, lost, loading, wasActive = false, signedOut = false, awaitingRows=false;
   let frame, saveTimer, scrollTimer, userUntil = 0, adjusting = false;
   let nextAttempt = 0, misses = 0, manualRefresh = false, pending = false, retryTimer;
   let message = '', messageTimer, dismissed = '';
@@ -96,7 +96,8 @@ enum ReadingScript {
     dismissed=message='';
     wasActive=false;
     if (!next) return;
-    const request=loading=post({action:'read',owner});
+    awaitingRows=!rows().length;
+    const request=loading=post({action:'read',owner,empty:awaitingRows});
     request.then(value=>{
       if (request!==loading) return;
       loading=null;
@@ -243,6 +244,10 @@ enum ReadingScript {
     for (const el of current) if (!observed.has(el)) { resize.observe(el); observed.add(el); }
   }
   function sync() {
+    if (awaitingRows && (!active() || blocked() || rows().length)) {
+      awaitingRows=false;
+      post({action:'loaded'});
+    }
     if (/^\/(?:logout|login|i\/flow\/login)(?:\/|$)/.test(location.pathname) || document.querySelector('[data-testid="loginButton"]') && !document.querySelector('[data-testid="AppTabBar_Home_Link"]')) {
       if (!signedOut) { switchAccount(''); post({action:'clear'}); signedOut=true; }
       bar.remove();

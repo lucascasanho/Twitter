@@ -8,13 +8,14 @@ struct ReadingSelection: Identifiable {
 }
 
 // Serial access keeps writes in the order received, even across navigation.
-private final class ReadingDisk {
+private final class ReadingDisk: @unchecked Sendable {
     let queue = DispatchQueue(label: "social.espelunca.twitter.reading", qos: .utility)
     private var cache: ReadingCache?
     private let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent(ReadingCache.timeline + ".json")
 
     func update(_ action: String, owner: String, data: Data?) -> ReadingCache.Update? {
+        dispatchPrecondition(condition: .onQueue(queue))
         if cache == nil {
             cache = (try? JSONDecoder().decode(ReadingCache.self, from: Data(contentsOf: url))) ?? ReadingCache()
         }
@@ -23,13 +24,14 @@ private final class ReadingDisk {
             try? FileManager.default.removeItem(at: url)
             return nil
         }
+        if action != "save" { cache?.expire() }
         if action == "read" {
             _ = cache?.select(owner)
         } else if action == "save", let data,
                   let input = try? JSONDecoder().decode(ReadingCache.Update.self, from: data), input.owner == owner {
             cache?.merge(input)
         }
-        if action == "save" || action == "read" {
+        if action == "save" || action == "read" || action == "current" && cache?.feeds.isEmpty == true {
             do {
                 let folder = url.deletingLastPathComponent()
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -51,6 +53,8 @@ private final class ReadingDisk {
 @MainActor
 final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWithReply {
     @Published var selection: ReadingSelection?
+    @Published private(set) var preview: [ReadingCache.Tweet] = []
+    private var waitingFor: String?
     @Published private(set) var available: String?
     private let disk = ReadingDisk()
     weak var view: WKWebView?
@@ -69,6 +73,7 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
     private func perform(_ action: String, owner: String = "", target: String? = nil, data: Data? = nil,
                          reply: ((Any?, String?) -> Void)? = nil) {
         if action == "clear" || action == "read" && available != owner {
+            preview = []
             selection = nil
             available = nil
         }
@@ -78,6 +83,14 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
                 guard let self else { reply?(nil, nil); return }
                 if self.available != feed?.owner { self.available = feed?.owner }
                 if action == "read", let feed {
+                    if self.waitingFor == owner {
+                        let position = feed.tweets.firstIndex { $0.id == feed.anchor.id } ?? 0
+                        self.preview = Array(feed.tweets.dropFirst(position).prefix(4))
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                            guard self?.waitingFor == owner else { return }
+                            self?.preview = []
+                        }
+                    }
                     var state: [String: Any] = [
                         "anchor": ["id": feed.anchor.id, "offset": feed.anchor.offset,
                                    "time": feed.anchor.time, "readAt": feed.anchor.readAt] as [String: Any],
@@ -104,11 +117,17 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
             replyHandler(false, nil)
             return
         }
-        if action == "clear" { perform(action, reply: replyHandler); return }
+        if action == "clear" || action == "loaded" {
+            waitingFor = nil
+            preview = []
+            if action == "clear" { perform(action, reply: replyHandler) } else { replyHandler(true, nil) }
+            return
+        }
         guard ["read","save","open"].contains(action), let owner = body["owner"] as? String, ReadingCache.valid(owner) else {
             replyHandler(false, nil)
             return
         }
+        if action == "read" { waitingFor = (body["empty"] as? Bool == true) ? owner : nil }
         let data = action == "save" ? try? JSONSerialization.data(withJSONObject: body) : nil
         perform(action, owner: owner, target: body["id"] as? String, data: data, reply: replyHandler)
     }

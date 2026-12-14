@@ -315,6 +315,9 @@ enum ClassicPageScript {
     setCSS();
     filterAds();
     const root = document.documentElement;
+    const viewer = isAuth() || location.pathname==='/logout' ? '' : account();
+    root.dataset.classicViewer = viewer;
+    document.dispatchEvent(new Event('classic-navigation'));
     if (!isHome()) {
       if (isAuth() || location.pathname === '/logout') {
         lastAccount='';
@@ -330,7 +333,7 @@ enum ClassicPageScript {
     window.__classicMedia?.refresh();
     updateLabels();
     if (!isHome()) return;
-    const owner = account();
+    const owner = viewer;
     if (owner && lastAccount && owner !== lastAccount) { resetFeed(); window.__classicTimeline?.clearShares(); }
     if (owner) lastAccount = owner;
     root.dataset.classicAccount = owner;
@@ -365,9 +368,16 @@ enum ClassicPageScript {
     refreshHome() { if (isHome()) { resetFeed(); schedule(); } }
   };
   new MutationObserver(records=>{
+    if (!window.document) return;
+    let relevant = lastPath !== location.pathname;
     for (const record of records) {
       const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       if (!el) continue;
+      if (el.closest('[data-classic-preview],#classic-reading')) continue;
+      // Numeric engagement changes cannot introduce a disclosure or edit a draft.
+      if (record.type==='characterData' && /^[\d.,\s]+$/.test(record.target.data) &&
+          el.closest('[data-testid="like"],[data-testid="unlike"],[data-testid="reply"],[data-testid="bookmark"]')) continue;
+      relevant = true;
       if (record.type !== 'childList' || !record.addedNodes.length || record.addedNodes[0].nodeType === 3) dirty.add(el);
       for (const selector of [tweetSelector,'li[data-index]','[data-testid="cellInnerDiv"]']) {
         const target = el.closest(selector);
@@ -381,7 +391,7 @@ enum ClassicPageScript {
         }
       }
     }
-    schedule();
+    if (relevant) schedule();
   }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-expanded','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
   window.addEventListener('popstate',schedule);
   schedule();
