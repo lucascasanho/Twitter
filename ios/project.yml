@@ -17,6 +17,11 @@ targets:
   Twitter:
     type: application
     platform: iOS
+    dependencies:
+      - target: TwitterWidget
+        embed: true
+      - target: TwitterShare
+        embed: true
     sources:
       - path: Twitter
       - path: Shared
@@ -56,3 +61,56 @@ targets:
           SWIFT_COMPILATION_MODE: wholemodule
           DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
           VALIDATE_PRODUCT: YES
+  TwitterWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared/QuickRoute.swift
+      - path: Twitter/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: social.espelunca.twitter.widget
+        INFOPLIST_KEY_CFBundleDisplayName: Novo Tweet
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "11"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Novo Tweet
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  TwitterShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+      - path: Shared/TweetDraft.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: social.espelunca.twitter.share
+        INFOPLIST_KEY_CFBundleDisplayName: Twitter
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "11"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/Share-Info.plist
+      properties:
+        CFBundleDisplayName: Twitter
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+              NSExtensionActivationSupportsMovieWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1
