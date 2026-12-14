@@ -16,6 +16,11 @@ struct ReadingCache: Codable {
         let time: Double
         let readAt: Double
         let offset: Double
+        var before: String? = nil
+        var after: String? = nil
+        var height: Double? = nil
+        var header: Double? = nil
+        var hidden: Double? = nil
     }
 
     struct Tweet: Codable, Identifiable {

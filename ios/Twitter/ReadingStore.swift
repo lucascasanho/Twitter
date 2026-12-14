@@ -57,6 +57,7 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
     private var waitingFor: String?
     @Published private(set) var available: String?
     private let disk = ReadingDisk()
+    let reader = HomeReader()
     weak var view: WKWebView?
 
     override init() {
@@ -92,8 +93,7 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
                         }
                     }
                     var state: [String: Any] = [
-                        "anchor": ["id": feed.anchor.id, "offset": feed.anchor.offset,
-                                   "time": feed.anchor.time, "readAt": feed.anchor.readAt] as [String: Any],
+                        "anchor": (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(feed.anchor))) ?? NSNull(),
                         "head": ["id": feed.head.id, "time": feed.head.time] as [String: Any]
                     ]
                     if let gap = feed.gap { state["gap"] = ["id": gap.id, "time": gap.time] as [String: Any] }
@@ -120,14 +120,23 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
         if action == "clear" || action == "loaded" {
             waitingFor = nil
             preview = []
-            if action == "clear" { perform(action, reply: replyHandler) } else { replyHandler(true, nil) }
+            if action == "clear" { reader.stop(); perform(action, reply: replyHandler) } else { replyHandler(true, nil) }
             return
         }
-        guard ["read","save","open"].contains(action), let owner = body["owner"] as? String, ReadingCache.valid(owner) else {
+        guard ["read","save","open","sample"].contains(action), let owner = body["owner"] as? String, ReadingCache.valid(owner) else {
             replyHandler(false, nil)
             return
         }
-        if action == "read" { waitingFor = (body["empty"] as? Bool == true) ? owner : nil }
+        if action == "sample" {
+            guard view?.url?.path == "/home", message.frameInfo.securityOrigin.host == "x.com" else { replyHandler(false, nil); return }
+            let extended = body["extended"] as? Bool == true
+            Task { @MainActor in
+                let result = await reader.sample(owner: owner, extended: extended)
+                replyHandler(result, nil)
+            }
+            return
+        }
+        if action == "read" { reader.stop(); waitingFor = (body["empty"] as? Bool == true) ? owner : nil }
         let data = action == "save" ? try? JSONSerialization.data(withJSONObject: body) : nil
         perform(action, owner: owner, target: body["id"] as? String, data: data, reply: replyHandler)
     }

@@ -11,33 +11,33 @@ enum ReadingScript {
   const blocked = () => document.hidden || document.querySelector('[role="dialog"],[contenteditable=true]:focus,input:focus,textarea:focus');
   const validID = id => /^\d{1,22}$/.test(id);
   const newer = (a,b) => a.time-b.time || a.id.length-b.id.length || a.id.localeCompare(b.id);
-  const rows = () => [...document.querySelectorAll('main article[data-classic-id],[data-testid="primaryColumn"] article[data-classic-id]')]
+  const rows = () => [...document.querySelectorAll('main article[data-classic-id],[data-testid="primaryColumn"] article[data-classic-id],[data-classic-batch] [data-classic-extra]')]
     .filter(el=>!el.closest('[data-classic-duplicate],[data-classic-ad-hidden],[hidden],[aria-hidden="true"],[role="dialog"],[data-testid="whoToFollow"]'))
     .map(el=>({el,id:el.dataset.classicId,time:Number(el.dataset.classicTime)}))
     .filter(r=>validID(r.id) && r.time>0 && r.el.getBoundingClientRect().height>0);
   const top = r => r.el.getBoundingClientRect().top;
-  const visible = r => top(r)<innerHeight && r.el.getBoundingClientRect().bottom>48;
+  const visible = r => top(r)<innerHeight && r.el.getBoundingClientRect().bottom>Math.max(0,Math.min(innerHeight/3,parseFloat(root.style.getPropertyValue('--classic-inset'))||0));
   const point = r => ({id:r.id,time:r.time});
   function snapshot(r) {
     const read = selector => {
       const node = r.el.querySelector(selector);
       return node && !node.closest('[data-testid="quoteTweet"],[contenteditable],form') ? (node.innerText || node.textContent).trim() : '';
     };
-    return {...point(r),author:read('[data-testid="User-Name"],[data-testid="UserName"]').slice(0,140),
-      text:read('[data-testid="tweetText"]').slice(0,3000)};
+    return {...point(r),author:read('[data-classic-author],[data-testid="User-Name"],[data-testid="UserName"]').slice(0,140),
+      text:read('[data-classic-text],[data-testid="tweetText"]').slice(0,3000)};
   }
   let owner, anchor, head, gap, lost, loading, wasActive = false, signedOut = false, awaitingRows=false;
   let frame, saveTimer, scrollTimer, userUntil = 0, adjusting = false;
-  let nextAttempt = 0, misses = 0, manualRefresh = false, pending = false, retryTimer;
-  let message = '', messageTimer, dismissed = '';
+  let nextAttempt=0, retryTimer, flight, held, quiet=0, gapEnd, restoreHeader=false;
+  let message = '', messageTimer;
   const unread = new Map(), known = new Map(), dirty = new Map();
   const bar = document.createElement('div');
   bar.id = 'classic-reading';
-  bar.style.cssText = 'position:fixed;z-index:100;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 55px);width:max-content;max-width:94vw;display:grid;justify-items:center;gap:4px;pointer-events:none';
+  bar.style.cssText = 'position:fixed;z-index:100;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + var(--classic-inset,48px) + 6px);width:max-content;max-width:94vw;display:grid;justify-items:center;gap:4px;pointer-events:none';
   function say(text) {
     message = text;
     clearTimeout(messageTimer);
-    messageTimer = setTimeout(()=>{ message=''; render(); },4500);
+    messageTimer = setTimeout(()=>{ message=''; render(); },2400);
     render();
   }
   function render() {
@@ -45,14 +45,9 @@ enum ReadingScript {
     function add(label,action) { items.push([label,action]); }
     if (home() && !blocked() && state !== 'manual') {
       if (message) add(message,()=>{message=''; render();});
-      else if (state && !['recent','sorting'].includes(state) && dismissed !== state) {
-        const warning = state === 'popular' ? 'Popular ativo · escolha Recente' :
-          state === 'following' ? 'Seguindo · ordem não confirmada' : 'Seguindo não confirmado';
-        add(warning,()=>{ dismissed=state; render(); });
-      }
       if (active() && !loading) {
         if (lost) add('Voltar para onde parei',resume);
-        if (gap) add('Carregar tweets intermediários',()=>advance(true,true));
+        if (gap && !control(true)) add('Carregar tweets intermediários',()=>advance(true,true));
         if (unread.size) add(unread.size===1 ? '1 novo tweet' :
           (unread.size>99?'99+':unread.size)+' novos tweets',openUnread);
       }
@@ -93,7 +88,12 @@ enum ReadingScript {
     owner=next;
     anchor=head=gap=lost=loading=null;
     unread.clear(); known.clear(); dirty.clear();
-    dismissed=message='';
+    message='';
+    window.classicBatch?.clear();
+    flight=held=gapEnd=null;
+    nextAttempt=0;
+    quiet=0;
+    window.classicHeader?.restore(0);
     wasActive=false;
     if (!next) return;
     awaitingRows=!rows().length;
@@ -105,6 +105,7 @@ enum ReadingScript {
         anchor=value.anchor;
         head=value.head;
         gap=value.gap;
+        restoreHeader=true;
       }
       sync();
     });
@@ -114,7 +115,7 @@ enum ReadingScript {
     const newest=list.reduce((a,b)=>newer(a,b)>0?a:b);
     const oldest=list.reduce((a,b)=>newer(a,b)<0?a:b);
     if (head && newer(oldest,head)>0 && !gap) { gap=point(head); scheduleSave(); }
-    if (gap && list.some(r=>r.id===gap.id)) { gap=null; scheduleSave(); }
+    if (gap && !gapEnd && list.some(r=>r.id===gap.id)) { gap=null; scheduleSave(); }
     let changed=false;
     for (const r of list) {
       const item=snapshot(r), prior=known.get(r.id);
@@ -129,13 +130,15 @@ enum ReadingScript {
     for (const map of [known,dirty,unread]) while (map.size>600) map.delete(map.keys().next().value);
     if (changed) {
       scheduleSave();
-      if (pending) { pending=false; misses=0; }
+
     }
   }
   function capture(list) {
     const r=list.find(visible);
     if (!r) return;
-    anchor={...point(r),offset:top(r),readAt:Date.now()};
+    const i=list.indexOf(r), header=window.classicHeader?.state();
+    anchor={...point(r),offset:top(r),readAt:Date.now(),before:list[i-1]?.id,after:list[i+1]?.id,
+      height:r.el.getBoundingClientRect().height,header:header?.height,hidden:header?.hidden};
     lost=false;
     for (const x of list) if (visible(x)) unread.delete(x.id);
     scheduleSave();
@@ -145,6 +148,7 @@ enum ReadingScript {
     const delta=top(r)-offset;
     if (Math.abs(delta)>0.75) {
       adjusting=true;
+      window.classicHeader?.correction();
       window.scrollBy({top:delta,behavior:'instant'});
       requestAnimationFrame(()=>{ adjusting=false; });
     }
@@ -155,6 +159,7 @@ enum ReadingScript {
     if (!anchor) capture(list);
     else {
       const r=list.find(x=>x.id===anchor.id);
+      if (r && restoreHeader) { window.classicHeader?.restore(anchor.hidden); restoreHeader=false; }
       lost=!align(r,anchor.offset);
       if (!lost) for (const x of list) if (visible(x)) unread.delete(x.id);
     }
@@ -174,8 +179,8 @@ enum ReadingScript {
     if (!list.length || !anchor) return;
     const exact=list.find(r=>r.id===anchor.id);
     if (exact) return jump(exact,anchor.offset);
-    const nearest=list.reduce((a,b)=>Math.abs(a.time-anchor.time)<=Math.abs(b.time-anchor.time)?a:b);
-    if (owner && bridge) {
+    const nearest=list.find(r=>r.id===anchor.after) || list.find(r=>r.id===anchor.before) || list.reduce((a,b)=>Math.abs(a.time-anchor.time)<=Math.abs(b.time-anchor.time)?a:b);
+    if (owner && bridge && !list.some(r=>r.id===anchor.after || r.id===anchor.before)) {
       post({action:'open',owner,id:anchor.id}).then(found=>{
         if (!found && active() && nearest.el.isConnected && anchor) {
           jump(nearest,anchor.offset);
@@ -188,15 +193,8 @@ enum ReadingScript {
     }
   }
   function openUnread() {
-    const oldest=[...unread.values()].sort(newer)[0];
-    if (!oldest) return;
-    const target=rows().find(r=>r.id===oldest.id);
-    if (target) jump(target,Math.max(80,innerHeight-target.el.getBoundingClientRect().height-80));
-    else if (owner && bridge) post({action:'open',owner,id:oldest.id}).then(found=>{
-      if (found) { unread.delete(oldest.id); render(); }
-      else say('Tweet fora da lista carregada');
-    });
-    else say('Tweet fora da lista carregada');
+    unread.clear();
+    render();
   }
   function control(intermediate) {
     const match=intermediate ?
@@ -204,33 +202,65 @@ enum ReadingScript {
       /^(?:show (?:\d+\+? )?new (?:tweets|posts)|(?:mostrar|ver) (?:\d+\+? )?(?:novos (?:tweets|posts)|novas publicações)|load new (?:tweets|posts))$/i;
     return [...document.querySelectorAll('main :is(button,[role="button"]),[data-testid="primaryColumn"] :is(button,[role="button"])')]
       .find(el=>!el.closest('article,nav,form,[hidden],[role="dialog"],[aria-hidden=true],[data-classic-ad-hidden],[data-testid="sidebarColumn"]') &&
-        !el.matches(':disabled,[aria-disabled=true]') && el.getBoundingClientRect().height>0 &&
+        !el.matches(':disabled,[aria-disabled=true]') && (el.hasAttribute("data-classic-live-count") || el.getBoundingClientRect().height>0) &&
         match.test((el.getAttribute('aria-label') || el.textContent).trim().replace(/\s+/g,' ')));
   }
-  function advance(intermediate=false,explicit=false) {
-    if (!active() || blocked() || loading || !navigator.onLine || Date.now()<userUntil) {
-      if (explicit) say('Aguarde a conexão e a pausa da rolagem');
-      return;
+  // Consume only the site's new-posts button. The site's gap button remains a real user action.
+  document.addEventListener('click',e=>{
+    if(!active() || blocked() || !(e.target instanceof Element)) return;
+    const target=e.target.closest('button,[role="button"]');
+    if(!target || target.closest('#classic-reading,article,nav,form')) return;
+    if(target===control(false)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      openUnread();
+      if(held) consume(held);
+    } else if(target===control(true) && (!navigator.onLine || Date.now()<Number(root.dataset.classicRetry||0))) {
+      e.preventDefault(); e.stopImmediatePropagation();
     }
-    const now=Date.now(), network=navigator.connection;
-    const until=Math.max(Number(root.dataset.classicRetry || 0),nextAttempt);
-    if (now<until) {
-      if (explicit) say('Aguarde para atualizar novamente');
-      else if (!retryTimer && control(intermediate)) {
-        retryTimer=setTimeout(()=>{ retryTimer=null; if (!lost) advance(); },Math.min(2147483647,until-now+100));
-      }
-      return;
+  },true);
+  function scheduleBatch() {
+    clearTimeout(retryTimer);
+    if(!owner || !bridge || blocked() || !active() || !navigator.onLine || flight || !window.classicBatch ||
+        root.dataset.classicFeed!=='recent') return;
+    if(!nextAttempt) nextAttempt=Date.now()+60000;
+    const until=Math.max(nextAttempt,Number(root.dataset.classicRetry||0),userUntil);
+    retryTimer=setTimeout(()=>advance(),Math.min(2147483647,Math.max(500,until-Date.now())));
+  }
+  function consume(batch) {
+    if(batch?.owner!==owner || !active() || root.dataset.classicFeed!=='recent') return 0;
+    if(Date.now()<userUntil || blocked() || loading) { held=batch; return 0; }
+    held=null;
+    const before=rows(), lastHead=head;
+    if(!lastHead || !before.length || !Array.isArray(batch.tweets)) return 0;
+    const added=window.classicBatch?.merge(owner,before,batch,lastHead) || 0;
+    if(!added) return 0;
+    const first=batch.tweets.filter(r=>validID(r?.id) && r.time>0).sort(newer)[0];
+    if(first && newer(first,lastHead)>0 && !gap) { gap=lastHead; gapEnd=point(first); }
+    else if(first && gap && newer(first,gap)<=0) { gap=gapEnd=null; }
+    const list=rows();
+    remember(list);
+    observe(list);
+    reconcile(list);
+    render();
+    return added;
+  }
+  async function advance(extended=false,manual=false) {
+    if(!owner || !active() || flight || blocked() || loading || !navigator.onLine ||
+       root.dataset.classicFeed!=='recent' || !window.classicBatch) return;
+    const now=Date.now();
+    if(now<Number(root.dataset.classicRetry||0) || (!manual && (now<userUntil || navigator.connection?.saveData))) {
+      nextAttempt=now+30000; scheduleBatch(); return;
     }
-    if (!explicit && (network?.saveData || /2g/.test(network?.effectiveType || ''))) return;
-    const button=control(intermediate);
-    if (!button) {
-      if (explicit) say(intermediate?'O site não ofereceu os tweets intermediários':'Nenhuma atualização disponível no site');
-      return;
-    }
-    if (pending) misses=Math.min(misses+1,5);
-    pending=true;
-    nextAttempt=now+30000*2**misses;
-    button.click();
+    clearTimeout(retryTimer);
+    const request=flight=post({action:'sample',owner,extended,manual});
+    const batch=await request;
+    if(flight!==request) return;
+    flight=null;
+    const added=consume(batch);
+    quiet=added ? 0 : Math.min(quiet+1,2);
+    nextAttempt=Math.max(Number(batch?.retry||0),Date.now()+Math.min(900000,(Number(batch?.interval)||90000)*2**quiet));
+    if(manual && extended && !added && !held) say('Não há outros tweets disponíveis agora');
+    scheduleBatch();
   }
   const resize=window.ResizeObserver && new ResizeObserver(()=>{
     if (active() && !adjusting) reconcile();
@@ -256,10 +286,17 @@ enum ReadingScript {
       bar.remove();
       return;
     }
+    const original=active() && root.dataset.classicFeed==='recent' && window.classicBatch && owner && control(false);
+    for(const old of document.querySelectorAll('[data-classic-live-count]')) {
+      if(old!==original) old.removeAttribute('data-classic-live-count');
+    }
+    if(original) original.setAttribute('data-classic-live-count','');
     if (!active()) {
       clearTimeout(retryTimer);
       retryTimer=null;
-      if (wasActive) save();
+      if (wasActive) { save(); restoreHeader=true; }
+      window.classicBatch?.detach();
+      flight=held=null;
       wasActive=false;
       observe([]);
       render();
@@ -271,13 +308,17 @@ enum ReadingScript {
     if (loading || blocked()) { render(); return; }
     if (!wasActive) userUntil=0;
     wasActive=true;
-    const list=rows();
+    let list=rows();
+    if(window.classicBatch) {
+      window.classicBatch.attach(owner,list);
+      list=rows();
+    }
     observe(list);
     remember(list);
     reconcile(list);
     render();
-    if (manualRefresh) { manualRefresh=false; advance(false,true); }
-    else if (!lost) advance();
+    if(held) consume(held);
+    scheduleBatch();
   }
   function scrollIntent(e) {
     if ((e.target instanceof Node && bar.contains(e.target)) || !active() || blocked()) return;
@@ -293,7 +334,7 @@ enum ReadingScript {
     userUntil=Date.now()+350;
     clearTimeout(scrollTimer);
     scrollTimer=setTimeout(()=>{
-      if (active() && !blocked() && !loading) { capture(rows()); render(); }
+      if (active() && !blocked() && !loading) { capture(rows()); render(); if(held) {userUntil=0;consume(held);} }
     },110);
   },{passive:true});
   document.addEventListener('classic-feed',sync);
@@ -303,10 +344,13 @@ enum ReadingScript {
   window.addEventListener('online',sync);
   window.addEventListener('offline',save);
   window.classicReading={
-    save,
-    refresh(){ save(); manualRefresh=true; },
+    save, consume,
+    refresh(){ save(); return advance(false,true); },
     clear(){
       clearTimeout(saveTimer);
+      clearTimeout(retryTimer);
+      window.classicBatch?.clear();
+      flight=held=null;
       saveTimer=null;
       dirty.clear();
       known.clear();

@@ -9,6 +9,12 @@ final class PreloadPolicy {
     private weak var view: WKWebView?
     private var wifi = false
     private var pressure = false
+    private var online = false
+    var fastConnection: Bool { wifi }
+    var mayRead: Bool {
+        let process = ProcessInfo.processInfo
+        return online && !pressure && !process.isLowPowerModeEnabled && process.thermalState == .nominal
+    }
 
     func start(_ webView: WKWebView) {
         view = webView
@@ -16,6 +22,7 @@ final class PreloadPolicy {
             let allow = path.status == .satisfied && path.usesInterfaceType(.wifi)
                 && !path.isExpensive && !path.isConstrained
             Task { @MainActor in
+                self?.online = path.status == .satisfied && !path.isConstrained
                 self?.wifi = allow
                 self?.apply()
             }

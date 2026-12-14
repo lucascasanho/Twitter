@@ -41,6 +41,7 @@ struct TwitterWebView: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        reading.reader.policy = context.coordinator.preload
         reading.view = webView
         context.coordinator.preload.start(webView)
         context.coordinator.options = optionsScript
@@ -138,7 +139,7 @@ struct TwitterWebView: UIViewRepresentable {
                 + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
             controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            controller.addUserScript(WKUserScript(source: ReadingScript.source + "\n" + NavigationScript.source, injectionTime: .atDocumentEnd,
+            controller.addUserScript(WKUserScript(source: HeaderScript.source + "\n" + BatchScript.source + "\n" + ReadingScript.source + "\n" + NavigationScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
             controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
