@@ -34,7 +34,7 @@ A base de comparação é `dd27ccb` em `development`. O app é um cliente WebKit
 1. Em cada mudança do site, reproduza com exemplos mínimos sem dados reais. Verifique o diagnóstico, compare filtros ativos e inativos, recarregue para recuperar entradas já descartadas. Acrescente casos negativos antes de ampliar o filtro. Formatos opacos, respostas fora dos padrões reconhecidos e anúncios inseridos no próprio fluxo de vídeo podem passar.
 2. Execute `python3 -m unittest discover -s ios/tests -v`. Em macOS, `test_media.py` compila `MediaTests.swift` com os módulos reais. `clip.mp4` e `fragmented.mp4` são amostras sintéticas de um segundo geradas com FFmpeg testsrc2 e sine. A entrada local substitui a rede para testar preservação de bytes, HLS, GIF, cancelamento e limpeza.
 3. Com jsdom 26.1.0, execute `node ios/tests/test_classic_dom.cjs`. Inclui `test_timeline.cjs`. Opcionalmente, com Playwright 1.56.1 e WebKit instalados, execute `node ios/tests/webkit.cjs` para testar requisições simuladas, layout e toques sem autenticação. Não confunda WebKit de desktop com execução no iPhone.
-4. Confirme os dois builds Release no Actions, SHA-256, CRC do IPA, identificador, versão e binário ARM64. Faça o checklist de ios/INSTALL-WINDOWS.md em aparelho assinado. O IPA do workflow expira em 14 dias.
+4. O workflow `.github/workflows/ios-build.yml` usa Xcode 26.3 em macOS 15 e confere CRC, família e arquitetura antes do upload. Ao mudar a imagem, confirme o caminho DEVELOPER_DIR no catálogo de runners. Confirme os dois builds Release no Actions, SHA-256, CRC do IPA, identificador, versão e binário ARM64. Faça o checklist de ios/INSTALL-WINDOWS.md em aparelho assinado. O IPA do workflow expira em 14 dias.
 
 ### Rollback
 

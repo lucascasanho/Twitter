@@ -83,6 +83,23 @@ async function test() {
     assert.equal(w.getComputedStyle(first('nav a')).display,'none');
     assert.notEqual(w.getComputedStyle(first('a[href="/settings"]')).display,'none');
     assert.equal(w.getComputedStyle(first('[data-testid="premiumBanner"]')).display,'none');
+    const originals = ['Postar','Post','Posts','Publicação','Publicações','Repostar','Repost','Reposts',
+      'Republicar','Republicações','Desfazer repost','Repostado','Citar publicação','Nova publicação','X'];
+    const classic = ['Tweet','Tweet','Tweets','Tweet','Tweets','Retweet','Retweet','Retweets',
+      'Retweet','Retweets','Desfazer retweet','Retweetado','Citar tweet','Novo tweet','Twitter'];
+    const buttons = originals.map(label=>{
+      const b = w.document.createElement('button');
+      b.textContent=label;
+      b.setAttribute('aria-label',label);
+      if (label === 'X') b.dataset.testid='platformName';
+      w.document.body.appendChild(b);
+      first('[data-testid="tweetText"]').appendChild(b.cloneNode(true));
+      return b;
+    });
+    await delay();
+    assert.deepEqual(buttons.map(x=>x.textContent),classic);
+    assert.deepEqual(buttons.map(x=>x.getAttribute('aria-label')),classic);
+    assert.deepEqual([...first('[data-testid="tweetText"]').children].slice(1).map(x=>x.textContent),originals);
     first('#dynamic').textContent='Repostar';
     first('#ad span').removeAttribute('data-promoted');
     await delay();
@@ -90,6 +107,8 @@ async function test() {
     assert(!first('#ad').hasAttribute('data-classic-ad-hidden'));
     w.__TWITTER_CLASSIC__.update({classicTerms:false,hidePromoted:false,hidePremium:false});
     await delay();
+    assert.deepEqual(buttons.map(x=>x.textContent),originals);
+    assert.deepEqual(buttons.map(x=>x.getAttribute('aria-label')),originals);
     assert.equal(first('#dynamic').textContent,'Repostar');
     assert.equal(first('#dynamic').title,'Quote post');
     assert.deepEqual(JSON.parse(await new w.Response(feed).text()),payload());
