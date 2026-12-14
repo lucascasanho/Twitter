@@ -40,5 +40,6 @@ q('following').addEventListener('click',()=>clicks++);
     await delay(); assert(hidden('pt')); assert(hidden('marker')); assert.equal(clicks,1);
     console.log('DOM fixtures passed');
     await require('./test_timeline.cjs')();
+    await require('./test_unread.cjs')();
   } finally { w.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

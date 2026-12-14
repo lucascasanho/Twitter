@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.4.0 · build 7
+
+- Alertas locais de atividade e mensagens, som opcional e número de não lidas no ícone. O toque abre a respectiva aba do site.
+- Configuração de permissões, alerta de teste e consulta opcional em segundo plano, sujeita à disponibilidade do iOS e do WebKit.
+- Ícone centralizado de 1024 × 1024 e testes de leitura e reconciliação das contagens. A entrega com sessão autenticada requer validação em aparelho.
+
 ## 0.3.0 · build 6
 
 - Os filtros passam a retirar entradas comerciais e intervalos de vídeo reconhecidos dos dados recebidos pelo site. A etapa visual trata rótulos, células recicladas, atalhos Ads e ofertas Premium.

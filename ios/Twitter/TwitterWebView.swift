@@ -2,6 +2,9 @@ import SwiftUI
 import WebKit
 
 struct TwitterWebView: UIViewRepresentable {
+    let notifications: NotificationService
+    let observeUnread: Bool
+    let destination: Inbox?
     let downloads: DownloadModel
     @Binding var showingSettings: Bool
     let hidePromoted: Bool
@@ -16,12 +19,14 @@ struct TwitterWebView: UIViewRepresentable {
     @Binding var loadError: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(downloads: downloads, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
+        Coordinator(notifications: notifications, downloads: downloads, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let contentController = WKUserContentController()
         contentController.add(context.coordinator, name: "classic")
+        contentController.add(context.coordinator, contentWorld: .defaultClient, name: "unread")
+        context.coordinator.observing = observeUnread
         context.coordinator.installScripts(on: contentController, options: optionsScript)
 
         let configuration = WKWebViewConfiguration()
@@ -58,7 +63,9 @@ struct TwitterWebView: UIViewRepresentable {
             }
         ]
 
-        if let homeURL = URL(string: "https://x.com/home") {
+        if let destination {
+            context.coordinator.open(destination, in: webView)
+        } else if let homeURL = URL(string: "https://x.com/home") {
             webView.load(URLRequest(url: homeURL))
         } else {
             loadError = "O endereço do feed é inválido."
@@ -75,7 +82,9 @@ struct TwitterWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         let reset = context.coordinator.activationID != activationID
-        let changed = context.coordinator.options != optionsScript
+        let observationChanged = context.coordinator.observing != observeUnread
+        let changed = context.coordinator.options != optionsScript || observationChanged
+        context.coordinator.observing = observeUnread
         context.coordinator.activationID = activationID
         context.coordinator.options = optionsScript
         if context.coordinator.diagnosticID != diagnosticID {
@@ -85,6 +94,13 @@ struct TwitterWebView: UIViewRepresentable {
         if changed {
             context.coordinator.installScripts(on: webView.configuration.userContentController, options: optionsScript)
         }
+        if let destination, !downloads.presented {
+            context.coordinator.open(destination, in: webView)
+            return
+        }
+        if observationChanged || (reset && observeUnread) {
+            context.coordinator.watch(in: webView)
+        }
         if reset || changed {
             context.coordinator.applyOptions(to: webView, reset: reset)
         }
@@ -92,11 +108,15 @@ struct TwitterWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "unread", contentWorld: .defaultClient)
         webView.navigationDelegate = nil
     }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         weak var webView: WKWebView?
+        private let notifications: NotificationService
+        var observing = false
+        private var opening = false
         private let downloads: DownloadModel
         private let settings: Binding<Bool>
         private let hosts = ["x.com", "twitter.com", "www.x.com", "www.twitter.com"]
@@ -108,6 +128,54 @@ struct TwitterWebView: UIViewRepresentable {
                 + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
             controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            if observing {
+                controller.addUserScript(WKUserScript(source: UnreadScript.source + "\nwindow.classicUnread?.watch(true);",
+                                                       injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            }
+        }
+
+        func watch(in webView: WKWebView) {
+            let source = observing ? UnreadScript.source + "\nwindow.classicUnread?.watch(true);" : "window.classicUnread?.watch(false);"
+            webView.evaluateJavaScript(source, in: nil, in: .defaultClient, completionHandler: nil)
+        }
+
+        func open(_ inbox: Inbox, in view: WKWebView) {
+            guard !opening else { return }
+            opening = true
+            if view.url == nil {
+                view.load(URLRequest(url: inbox.url))
+                DispatchQueue.main.async { self.finishOpening(inbox) }
+                return
+            }
+            // Let the site's navigation handle drafts and its current chat route.
+            let selector = inbox == .activity
+                ? "nav a[href='/notifications'],a[data-testid='AppTabBar_Notifications_Link']"
+                : "nav a[href='/i/chat'],nav a[href='/messages'],a[data-testid='AppTabBar_DirectMessage_Link']"
+            let script = """
+            (() => {
+              const tab = document.querySelector("\(selector)");
+              if (!tab || tab.origin !== location.origin ||
+                  !['/notifications','/messages','/i/chat'].includes(tab.pathname)) return false;
+              tab.click();
+              return true;
+            })()
+            """
+            guard let url = view.url, url.scheme == "https", hosts.contains(url.host ?? "") else {
+                view.load(URLRequest(url: inbox.url))
+                DispatchQueue.main.async { self.finishOpening(inbox) }
+                return
+            }
+            view.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+                if (try? result.get() as? Bool) != true, view.url == url {
+                    view.load(URLRequest(url: inbox.url))
+                }
+                self.finishOpening(inbox)
+            }
+        }
+
+        private func finishOpening(_ inbox: Inbox) {
+            opening = false
+            if notifications.destination == inbox { notifications.destination = nil }
         }
 
         @objc func refresh(_ sender: UIRefreshControl) {
@@ -130,7 +198,14 @@ struct TwitterWebView: UIViewRepresentable {
             let origin = message.frameInfo.securityOrigin
             guard message.frameInfo.isMainFrame, origin.protocol == "https", hosts.contains(origin.host),
                   message.webView === webView, webView?.url?.host == origin.host,
-                  let body = message.body as? [String: Any], !settings.wrappedValue, !downloads.presented else { return }
+                  let body = message.body as? [String: Any] else { return }
+            if message.name == "unread" {
+                guard observing, origin.port == 0 || origin.port == 443,
+                      let snapshot = UnreadState(snapshot: body) else { return }
+                notifications.receive(snapshot)
+                return
+            }
+            guard !settings.wrappedValue, !downloads.presented else { return }
             switch body["action"] as? String {
             case "settings": openSettings()
             case "media":
@@ -167,7 +242,8 @@ struct TwitterWebView: UIViewRepresentable {
         private let isLoading: Binding<Bool>
         private let loadError: Binding<String?>
 
-        init(downloads: DownloadModel, settings: Binding<Bool>, isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+        init(notifications: NotificationService, downloads: DownloadModel, settings: Binding<Bool>, isLoading: Binding<Bool>, loadError: Binding<String?>, diagnosticText: Binding<String>) {
+            self.notifications = notifications
             self.diagnosticText = diagnosticText
             self.downloads = downloads
             self.settings = settings

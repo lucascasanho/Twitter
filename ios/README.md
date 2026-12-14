@@ -4,6 +4,8 @@ Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter
 
 ## Arquitetura e funcionalidades
 
+- NotificationService usa UserNotifications e guarda localmente só preferências e contagens de atividade e mensagens. UnreadState mantém a primeira leitura silenciosa, compara cada aba separadamente e calcula o número no ícone. UnreadScript executa em um mundo isolado do WebKit e lê apenas indicadores da navegação.
+- UnreadRefresh usa BGAppRefreshTask opcional. A partir de 30 minutos da solicitação, o iOS pode permitir uma visita à página inicial com o mesmo armazenamento local. A verificação termina ao estabilizar, expirar ou voltar ao primeiro plano. Não abre mensagens, não recebe push remoto e não garante periodicidade.
 - ContentView fornece a navegação, aparência, configurações e estados de carregamento/erro.
 - Preferências de tema, preferência de feed e filtros são persistidas com AppStorage.
 - TwitterWebView encapsula WKWebView, usa WKWebsiteDataStore padrão para preservar a sessão e injeta filtros locais configuráveis no documento principal.

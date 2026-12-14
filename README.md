@@ -3,6 +3,16 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.4.0
+
+Abra **Configurações → Notificações** pelo menu lateral ou com dois toques de dois dedos. Ative **Permitir notificações** e autorize no iPhone. Escolha atividade, mensagens, número no ícone, alertas e som. **Enviar alerta de teste** agenda um aviso para cinco segundos depois, sem mudar o número de não lidas.
+
+O número soma os contadores selecionados na navegação do site. A primeira leitura de cada aba só sincroniza o ícone. Aumentos posteriores geram um alerta por categoria. Toque para abrir a aba correspondente. Quando a contagem diminui, o aviso antigo sai da Central de Notificações. A leitura é controlada pelo site. A ausência temporária de uma aba mantém a última contagem.
+
+Com **Verificar em segundo plano**, o app solicita ao iOS uma oportunidade para abrir a página inicial com a sessão local e consultar os mesmos indicadores. Isso usa dados. O iOS escolhe quando executar e pode suspender o WebKit. Após encerramento forçado, reabra o app. Não há servidor APNs nem push remoto do X. Uma bolinha vale 1 e um valor como 20+ conta como 20. Mudanças de layout, troca direta de conta e eventos sem aumento do contador podem causar divergências.
+
+O ícone usa o pássaro vetorial do projeto, centralizado em branco sobre o azul clássico da referência.
+
 
 ## Versão 0.3.0
 

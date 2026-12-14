@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @ObservedObject var notifications: NotificationService
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("filterPromoted") private var filterPromoted = true
     @AppStorage("filterRecommendations") private var filterRecommendations = true
@@ -21,6 +22,9 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .top) {
             TwitterWebView(
+                notifications: notifications,
+                observeUnread: notifications.preferences.enabled,
+                destination: notifications.destination,
                 downloads: downloads,
                 showingSettings: $showingSettings,
                 hidePromoted: filterPromoted,
@@ -65,8 +69,15 @@ struct ContentView: View {
         .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
             DownloadView(model: downloads)
         }
+        .onChange(of: notifications.destination) { destination in
+            if destination != nil { showingSettings = false }
+        }
         .onChange(of: scenePhase) { phase in
-            if phase == .background { wasBackgrounded = true }
+            if phase == .background {
+                wasBackgrounded = true
+                notifications.scheduleRefresh()
+            }
+            if phase == .active { notifications.foreground() }
             if phase == .active && wasBackgrounded {
                 wasBackgrounded = false
                 activationID = UUID()
@@ -75,6 +86,14 @@ struct ContentView: View {
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 Form {
+                    Section {
+                        NavigationLink {
+                            NotificationSettings(service: notifications)
+                        } label: {
+                            Label("Notificações", systemImage: "bell.badge")
+                        }
+                    }
+
                     Section("Aparência") {
                         Picker("Tema", selection: $appearance) {
                             Text("Seguir o iPhone").tag("system")

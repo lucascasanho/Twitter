@@ -19,12 +19,21 @@ targets:
     platform: iOS
     sources:
       - path: Twitter
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDisplayName: Twitter
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers:
+          - social.espelunca.twitter.unread
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: social.espelunca.twitter
         PRODUCT_NAME: Twitter
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "7"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Salvar vídeos e GIFs que você escolheu baixar no Fotos."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

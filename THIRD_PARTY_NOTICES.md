@@ -2,6 +2,7 @@
 
 ## Pássaro clássico do Twitter
 
+- AppIcon 0.4.0 usa o mesmo traçado vetorial em branco centralizado sobre o fundo #1DA1F2, dimensionado conforme a referência fornecida.
 - Autor/origem do SVG: Twitter, Inc., repositório twitter/opensource-website, arquivo static/assets/twitter-logo.svg: https://github.com/twitter/opensource-website/blob/main/static/assets/twitter-logo.svg
 - Adaptação incluída em ios/Twitter/Assets.xcassets/TwitterBird.imageset/twitter-bird.svg: cor alterada para o azul da marca (#1D9BF0); a forma é a do ativo oficial.
 - Licença declarada pelo repositório upstream: Apache License 2.0. Texto: https://www.apache.org/licenses/LICENSE-2.0. A licença de copyright não concede direitos de marca; o pássaro e o nome Twitter continuam sendo marcas/ativos da Twitter, Inc. Verifique a autorização e as diretrizes de marca antes de redistribuir.

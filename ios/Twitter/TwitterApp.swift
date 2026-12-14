@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TwitterApp: App {
+    @UIApplicationDelegateAdaptor(NotificationService.self) private var notifications
     @AppStorage("appearance") private var appearance = "system"
 
     private var preferredScheme: ColorScheme? {
@@ -14,7 +15,7 @@ struct TwitterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(notifications: notifications)
                 .preferredColorScheme(preferredScheme)
         }
     }

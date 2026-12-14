@@ -1,4 +1,5 @@
 # Xcode
+ios/Generated/Info.plist
 .DS_Store
 DerivedData/
 build/

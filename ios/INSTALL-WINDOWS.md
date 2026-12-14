@@ -12,6 +12,16 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.4.0 · build 7
+
+Instale sobre a versão anterior com o mesmo identificador e assinatura. Confira o pássaro branco centralizado e siga estes testes.
+
+1. Abra **Configurações → Notificações** no menu lateral ou com dois toques de dois dedos. Ative **Permitir notificações**. Se recusar, use **Abrir Ajustes do iPhone**, autorize e volte ao app para ativar.
+2. Ative os alertas, selecione **Enviar alerta de teste** e vá à Tela de Início. Em cinco segundos, confira o alerta na Central de Notificações. O teste não altera a contagem. Confira também as opções de som, avisos no ícone, Foco e resumo agendado do iOS.
+3. Compare **Última leitura do site** com as duas abas. Receba uma interação e uma mensagem. Confira o total, os avisos, o destino ao tocar em cada um e a redução após a leitura. Reabra o app e confirme que a mesma contagem não gera outro alerta.
+4. Desative uma categoria e depois o número no ícone. Verifique o total após cada mudança. Ao desativar as notificações ou sair da conta e chegar à tela de login, confira a limpeza dos avisos e do contador.
+5. Opcionalmente, ative **Verificar em segundo plano** e permita a atualização em segundo plano nos Ajustes. Deixe o app em segundo plano sem forçar o encerramento. O iOS decide quando conceder tempo de execução. O teste agendado comprova a entrega local, sem validar atualizações do site em segundo plano.
+
 Edite somente a branch development. A versão de marketing está em ios/project.yml. Incremente versão/build em cada release, mantenha o bundle ID e o Apple ID de assinatura. Baixe o IPA do run verde e instale sobre o Twitter pessoal, nunca sobre o X. Guarde o ZIP de uma versão funcional, pois o artefato expira. Reinstalar uma versão anterior pode não preservar dados; faça backup conforme aplicável.
 
 ## Checklist manual
