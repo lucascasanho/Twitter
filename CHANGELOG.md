@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.5.1 · build 9
+
+- O botão nativo **Revisar texto** exibe um rascunho corrigido assim que o usuário o solicita. O texto original continua no compositor até a confirmação.
+- O envio ao Grok é uma ação separada. A integração busca um chat vazio, ignora controles reconhecidos de imagem e identifica cada resposta por marcadores do pedido. O texto pode ser conferido e editado antes de aplicar.
+
 ## 0.5.0 · build 8
 
 - Bloqueio de vídeo e áudio no início antes da primeira reprodução, com exceção dos GIFs silenciosos. A sessão de áudio permite que a música de outros apps continue.

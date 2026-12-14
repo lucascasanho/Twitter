@@ -211,11 +211,11 @@ struct TwitterWebView: UIViewRepresentable {
                 notifications.receive(snapshot)
                 return
             }
-            guard !settings.wrappedValue, !downloads.presented, !review.presented else { return }
-            if message.name == "review", let webView {
-                review.begin(body, in: webView)
+            if message.name == "review", let webView, let ready = body["ready"] as? Bool {
+                review.bind(webView, ready: ready)
                 return
             }
+            guard !settings.wrappedValue, !downloads.presented, !review.presented else { return }
             switch body["action"] as? String {
             case "settings": openSettings()
             case "media":
@@ -263,6 +263,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            review.bind(webView, ready: false)
             isLoading.wrappedValue = true
             loadError.wrappedValue = nil
         }

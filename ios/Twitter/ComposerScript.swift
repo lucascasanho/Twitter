@@ -6,47 +6,51 @@ enum ComposerScript {
   const blocked = () => /^\/(?:i\/flow|i\/chat|i\/grok|messages|login|signup|account|settings)(?:\/|$)/.test(location.pathname);
   const scope = '[data-testid^="tweetTextarea_"]';
   const editorSelector = '[contenteditable="true"],textarea';
-  const buttons = new Map();
-  let pending;
+  let pending, lastEditor, shown = false;
   const text = el => el.matches('textarea') ? el.value : el.innerText;
-  function valid(el) {
-    return el.isConnected && !blocked() && el.matches(editorSelector) &&
-      el.closest(scope) && !el.closest('[data-testid="DMComposer"],[aria-hidden="true"],[hidden],article [data-testid="tweetText"]');
-  }
-  function refresh() {
-    for (const [el,b] of buttons) {
-      if (!valid(el) || !b.isConnected) { b.remove(); buttons.delete(el); }
-    }
-    if (blocked()) return;
+  function editor() {
+    if (blocked()) return null;
+    const candidates = new Set();
     for (const wrap of document.querySelectorAll(scope)) {
       if (!/^tweetTextarea_\d+$/.test(wrap.dataset.testid)) continue;
-      const el = wrap.matches(editorSelector) ? wrap : wrap.querySelector(editorSelector);
-      if (!el || !valid(el) || buttons.has(el)) continue;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.classicReview = 'true';
-      b.textContent = '✦ Revisar';
-      b.setAttribute('aria-label','Revisar tweet ou pedir ajuda ao Grok');
-      b.style.cssText='font:600 14px -apple-system;display:block;align-self:flex-start;width:max-content;color:#1688ce;background:rgba(29,155,240,.12);padding:9px 13px;border-radius:20px;border:0;margin:5px 0;cursor:pointer';
-      b.addEventListener('mousedown',e=>e.preventDefault());
-      b.addEventListener('click',e=>{
-        e.stopPropagation();
-        if (!e.isTrusted || !valid(el)) return;
-        const original = text(el);
-        const id = crypto.randomUUID();
-        pending = {el,original,id,path:location.pathname};
-        window.webkit.messageHandlers.review.postMessage({id,original});
-      });
-      // Stay outside Draft.js so the button can never become part of a tweet.
-      const host = wrap.closest('.DraftEditor-root') || wrap;
-      if (!host.parentElement || host.parentElement.closest('[contenteditable="true"]')) continue;
-      host.after(b);
-      buttons.set(el,b);
+      const el = wrap.closest(editorSelector) || wrap.querySelector(editorSelector);
+      if (!el || !el.isConnected || el.disabled || el.readOnly ||
+          el.closest('[data-testid="DMComposer"],[aria-hidden="true"],[hidden],article [data-testid="tweetText"]')) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+      candidates.add(el);
+    }
+    for (const el of candidates) {
+      if (el === document.activeElement || el.contains(document.activeElement)) return lastEditor = el;
+    }
+    const dialogs = [...candidates].filter(el=>el.closest('[role="dialog"],[aria-modal="true"]'));
+    const choices = dialogs.length ? dialogs : [...candidates];
+    return choices.includes(lastEditor) ? lastEditor : choices.length === 1 ? choices[0] : null;
+  }
+  function refresh() {
+    const el = editor();
+    if (lastEditor && !lastEditor.isConnected) lastEditor = null;
+    const ready = !!el && !!text(el).trim();
+    if (shown !== ready) {
+      shown = ready;
+      window.webkit.messageHandlers.review.postMessage({ready});
     }
   }
-  window.classicReview = {async apply(id,value) {
+  // The native button stays above the keyboard, outside the image tools and
+  // Draft.js. The draft leaves the editor only on a native button tap.
+  window.classicReview = {take() {
+    const el = editor();
+    if (!el) return null;
+    const original = text(el);
+    if (!original.trim()) return null;
+    const id = crypto.randomUUID();
+    pending = {el,original,id,path:location.pathname};
+    return {id,original};
+  }, async apply(id,value) {
     if (!pending || pending.id !== id || pending.path !== location.pathname) return false;
     const {el,original} = pending;
+    const valid = node => node.isConnected && !blocked() && node.matches(editorSelector) &&
+      (node.closest(scope) || node.querySelector(scope)) && !node.closest('[hidden],[aria-hidden=true]');
     if (!valid(el) || text(el) !== original || !value.trim()) return false;
     el.focus();
     if (el.matches('textarea')) {
@@ -70,9 +74,13 @@ enum ComposerScript {
     return valid(el) && text(el).replace(/\u00a0/g,' ') === value.replace(/\u00a0/g,' ');
   }, cancel(id) { if (pending?.id === id) pending = null; }};
   let scheduled;
-  new MutationObserver(()=>{
-    if (!scheduled) scheduled=setTimeout(()=>{scheduled=null;refresh();},180);
-  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-testid','contenteditable','aria-hidden']});
+  function schedule() {
+    if (!scheduled) scheduled=setTimeout(()=>{scheduled=null;refresh();},100);
+  }
+  new MutationObserver(schedule).observe(document.documentElement,{childList:true,characterData:true,subtree:true,
+    attributes:true,attributeFilter:['data-testid','contenteditable','aria-hidden','hidden']});
+  for (const type of ['input','focusin','focusout','scroll','visibilitychange']) document.addEventListener(type,schedule,true);
+  for (const type of ['pageshow','popstate','resize']) window.addEventListener(type,schedule);
   refresh();
 })();
 """#

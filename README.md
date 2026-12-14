@@ -3,11 +3,17 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.5.1
+
+Escreva no compositor e toque em **Revisar texto** na barra do app. O iPhone monta um rascunho editável em português com sugestões de ortografia, acentuação, maiúsculas e espaçamento. Compare com o original e toque em **Aplicar**. Confira o resultado antes de publicar. O ícone de imagens do site continua separado.
+
+Para pedir uma revisão de gramática, clareza, tamanho ou tom, escolha o objetivo e toque em **Enviar ao Grok para revisar**. Essa ação compartilha a versão que você está vendo com o chat de texto do Grok. O app tenta preencher e enviar um pedido em um chat vazio e trazer a resposta para a prévia. Pode ser necessário entrar no Grok. O acesso depende da conta e da interface web. Se a resposta não for reconhecida, use a seleção manual. O app não publica tweets automaticamente.
+
 ## Versão 0.5.0
 
 **Áudio.** Na página inicial, inclusive em Seguindo, vídeos comuns e áudio ficam bloqueados. GIFs reconhecidos podem animar sem som. Use **Abrir tweet** para assistir a um vídeo com um toque fora do feed. A sessão de áudio ambiente do iOS permite misturar a reprodução com outros apps e respeita o modo silencioso. A verificação de notificações em segundo plano suspende toda a mídia.
 
-**Revisar tweet.** Toque em **✦ Revisar** no compositor. Escolha uma correção do dicionário em português do iOS ou uma tarefa de revisão no Grok. **Inserir pedido** preenche o campo vazio do Grok na página oficial. Confira e envie manualmente, selecione a resposta e use **Usar seleção**. Também é possível copiar e colar. **Aplicar** verifica o rascunho antes de alterá-lo. O aplicativo não publica automaticamente. O acesso e os limites do Grok dependem da conta. O texto inserido no site fica sujeito às regras do serviço.
+O fluxo de revisão manual desta versão foi substituído na 0.5.1.
 
 **Vídeos e GIFs.** A seta aparece também nos players reconhecidos antes de haver um link disponível. Toque para procurar a mídia do tweet. Se o link faltar, abra o tweet, dê play e tente de novo. O app verifica variantes compatíveis e permite salvar animações como GIF ou MP4 quando disponíveis. Lives, DRM, mídia privada de mensagens, players externos e vídeos sem arquivo compatível podem não ser salvos. Respeite os direitos de uso.
 

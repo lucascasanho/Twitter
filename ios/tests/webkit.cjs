@@ -64,9 +64,8 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
       window.webkit.messageHandlers.review = {postMessage:m=>window.request=m};
     });
     await page.addScriptTag({content:script('ComposerScript')});
-    const review = page.locator('[data-classic-review]');
-    assert.equal(await review.count(),1);
-    await review.tap({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>window.request),{ready:true});
+    await page.evaluate(()=>window.request=window.classicReview.take());
     assert.equal(await page.evaluate(()=>window.request.original),'Ola mundo');
     assert.equal(await page.evaluate(()=>window.classicReview.apply(window.request.id,'Olá, mundo!')),true);
     assert.equal(await page.innerText('[contenteditable]'),'Olá, mundo!');
@@ -96,7 +95,8 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
       document.body.innerHTML = '<div data-testid="tweetTextarea_0"><textarea></textarea></div>';
     });
     await page.waitForTimeout(300);
-    assert.equal(await review.count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.request),{ready:false});
+    assert.equal(await page.evaluate(()=>window.classicReview.take()),null);
     assert.deepEqual(errors,[]);
     console.log('WebKit '+browser.version()+': fetch, XHR, layout, reuse, menu and touch passed');
   } finally { await browser.close(); }

@@ -12,6 +12,12 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.5.1 · build 9
+
+Instale por cima da versão anterior com a mesma conta e o mesmo identificador no Sideloadly. Abra o compositor e digite “ola  mundo ,vc tambem?”. Toque em **Revisar texto** na barra acima do teclado. Confira a sugestão “Olá mundo, você também?”. Teste cancelar, restaurar e aplicar, inclusive em uma resposta ou uma sequência de tweets. A ferramenta de geração de imagens do site não faz parte desse fluxo.
+
+Para usar a IA, toque em **Enviar ao Grok para revisar** somente se quiser compartilhar o rascunho. Confira se o pedido abriu no chat de texto, se houve apenas um envio e se a sugestão retornou à prévia. Entre na conta no site oficial se for necessário. Se o site estiver em modo de imagem, volte ao chat vazio antes de continuar. Confira menções, emojis e links antes de publicar.
+
 ### Versão 0.5.0 · build 8
 
 Use o Sideloadly com o mesmo Apple ID e identificador da versão instalada. Assine o novo IPA e instale por cima da versão anterior.

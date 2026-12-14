@@ -42,5 +42,6 @@ q('following').addEventListener('click',()=>clicks++);
     await require('./test_timeline.cjs')();
     await require('./test_unread.cjs')();
     await require('./test_playback.cjs')();
+    await require('./test_grok.cjs')();
   } finally { w.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

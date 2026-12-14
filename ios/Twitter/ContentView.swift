@@ -82,6 +82,21 @@ struct ContentView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if review.ready && !isLoading && loadError == nil {
+                Button { review.capture() } label: {
+                    Label("Revisar texto", systemImage: "text.badge.checkmark")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                }
+                .accessibilityHint("Cria um rascunho corrigido sem publicar")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+                .background(.bar)
+            }
+        }
         .task {
             await notifications.updatePermission()
             if !offeredNotifications && !notifications.preferences.enabled && notifications.canAsk {
