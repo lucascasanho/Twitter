@@ -39,11 +39,12 @@ def check(data, extensions):
         for base, identifier, point in bundles:
             info = plistlib.loads(package.read(base + "Info.plist"))
             require(info["CFBundleIdentifier"] == identifier, identifier)
-            require(info["CFBundleShortVersionString"] == "0.7.0" and info["CFBundleVersion"] == "11", "Version")
+            require(info["CFBundleShortVersionString"] == "0.8.0" and info["CFBundleVersion"] == "12", "Version")
             require(info["UIDeviceFamily"] == [1], "iPhone only")
             if point:
                 require(info["NSExtension"]["NSExtensionPointIdentifier"] == point, point)
             else:
+                require(bool(info.get("NSPhotoLibraryAddUsageDescription")), "Photos add permission")
                 require("espeluncatwitter" in info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], "URL scheme")
             blob = package.read(base + info["CFBundleExecutable"])
             magic, cpu, _, kind, count = struct.unpack_from("<IIIII", blob)
@@ -78,14 +79,14 @@ def main():
         require(digest(ipa) == z.read("Twitter-unsigned.ipa.sha256").decode().split()[0], "Unexpected IPA hash")
     check(ipa, True)
     args.out.mkdir(exist_ok=True, parents=True)
-    save(args.out, "Twitter-0.7.0-11-unsigned.ipa", ipa)
+    save(args.out, "Twitter-0.8.0-12-unsigned.ipa", ipa)
     fallback = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(ipa)) as original, zipfile.ZipFile(fallback, "w") as compat:
         for item in original.infolist():
             if not item.filename.startswith(APP + "PlugIns/"):
                 compat.writestr(item, original.read(item))
     check(fallback.getvalue(), False)
-    save(args.out, "Twitter-0.7.0-11-basic-unsigned.ipa", fallback.getvalue())
+    save(args.out, "Twitter-0.8.0-12-basic-unsigned.ipa", fallback.getvalue())
 
 
 if __name__ == "__main__":
