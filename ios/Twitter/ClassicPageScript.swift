@@ -149,6 +149,9 @@ enum ClassicPageScript {
   function translate(value,el) {
     if (!value || value.length > 220 || /https?:|www\.|[@#\/]|\w\.\w{2,}/i.test(value)) return value;
     const key = norm(value);
+    if (['post','postar','publicar'].includes(key) && el.closest('[data-testid="tweetButton"],[data-testid="tweetButtonInline"]')) {
+      return value.replace(value.trim(), key === 'post' ? 'Tweet' : 'Tweetar');
+    }
     const exact = labels.get(key);
     if (exact) return value.replace(value.trim(),exact);
     if (key === 'x' && el.matches('[data-testid="AppTabBar_Logo_Link"],a[href="/home"],[data-testid="platformName"]')) return 'Twitter';

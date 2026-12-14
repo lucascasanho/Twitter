@@ -59,7 +59,8 @@ enum PublishScript {
   }};
   const toast=()=>document.querySelector('[data-testid=toast]');
   document.addEventListener('click',e=>{
-    if(!e.isTrusted || !compose() || !e.target.closest?.('[data-testid=tweetButton],[data-testid=tweetButtonInline]')) return;
+    if(!e.isTrusted || !compose() || !e.target.closest?.('[data-testid=tweetButton],[data-testid=tweetButtonInline]') ||
+       e.target.closest('button:disabled,[aria-disabled=true]')) return;
     if(attempted || transferring || !navigator.onLine) {
       e.preventDefault(); e.stopImmediatePropagation();
       report(attempted?'uncertain':transferring?'wait':'offline');

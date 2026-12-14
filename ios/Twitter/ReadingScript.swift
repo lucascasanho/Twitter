@@ -248,7 +248,10 @@ enum ReadingScript {
       awaitingRows=false;
       post({action:'loaded'});
     }
-    if (/^\/(?:logout|login|i\/flow\/login)(?:\/|$)/.test(location.pathname) || document.querySelector('[data-testid="loginButton"]') && !document.querySelector('[data-testid="AppTabBar_Home_Link"]')) {
+    const revoked = document.querySelector('main [data-testid="unblock"],main [data-testid="UserUnavailable"]') ||
+      /^(?:your (?:tweet|post) was deleted|seu (?:tweet|post) foi excluído|sua publicação foi excluída)[.!]?$/i.test(
+        document.querySelector('[data-testid="toast"]')?.textContent.trim() || '');
+    if (revoked || /^\/(?:logout|login|i\/flow\/login)(?:\/|$)/.test(location.pathname) || document.querySelector('[data-testid="loginButton"]') && !document.querySelector('[data-testid="AppTabBar_Home_Link"]')) {
       if (!signedOut) { switchAccount(''); post({action:'clear'}); signedOut=true; }
       bar.remove();
       return;
