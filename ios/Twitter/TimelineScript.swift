@@ -20,10 +20,12 @@ enum TimelineScript {
     map.set(key,value);
     if (map.size > limit) map.delete(map.keys().next().value);
   }
-  const stats = { removed:0, breaks:0, failed:0 };
-  let options = { hidePromoted:true, hidePremium:true };
+  const stats = { removed:0, breaks:0, failed:0, reordered:0, duplicates:0, suggestions:0 };
+  let options = { hidePromoted:true, hidePremium:true, preferFollowing:true, hideRecommendations:true };
+  const shares = new Map();
   window.__classicTimeline = {
     stats, lookup:id => media.get(id), assetKey, forAsset:key => byAsset.get(key),
+    share:id => shares.get(id), clearShares:() => shares.clear(),
     update:next => { options = {...options,...next}; }
   };
   function eligible(raw) {
@@ -120,24 +122,103 @@ enum TimelineScript {
       visit(value,depth+1,key === 'legacy' ? node.rest_id : undefined);
     }
   }
-  function process(data) {
-    try { visit(data); } catch { stats.failed++; }
+  const latest = url => options.preferFollowing && /^\/home\/?$/.test(location.pathname)
+    && /\/HomeLatestTimeline\/?$/i.test(new URL(url).pathname)
+    && !document.documentElement?.matches('[data-classic-feed="manual"],[data-classic-feed="popular"]');
+  function event(entry) {
+    const item = entry?.content?.itemContent;
+    const result = item?.tweet_results?.result;
+    const tweet = result?.tweet || result;
+    const id = tweet?.rest_id || tweet?.legacy?.id_str;
+    const time = Date.parse(tweet?.legacy?.created_at);
+    if (!/^tweet-\d+$/.test(entry?.entryId) || !/^\d{1,22}$/.test(id) || !Number.isFinite(time)) return;
+    const original = tweet.legacy?.retweeted_status_result?.result;
+    const source = original?.tweet?.rest_id || original?.rest_id || tweet.legacy?.retweeted_status_id_str;
+    const by = tweet.core?.user_results?.result;
+    return {entry,id,time,source,by:by?.core?.screen_name || by?.legacy?.screen_name};
+  }
+  // Respect the site's cursor boundaries, conversation modules and slot ranks.
+  // Never suppress a later response wholesale: React may be rebuilding a page.
+  function order(list) {
+    const seen = new Set(), output = [];
+    let run = [];
+    function flush() {
+      const ranks = run.map(e=>e.entry.sortIndex);
+      if (ranks.every(x=>typeof x === 'string') || ranks.every(x=>x == null)) {
+        const sorted = [...run].sort((a,b)=>b.time-a.time || b.id.length-a.id.length || b.id.localeCompare(a.id));
+        if (sorted.some((v,i)=>v !== run[i])) {
+          stats.reordered++;
+          run = sorted;
+          if (ranks[0] != null) run.forEach((v,i)=>v.entry.sortIndex=ranks[i]);
+        }
+      }
+      for (const v of run) {
+        output.push(v.entry);
+        if (v.source && v.by) index(shares,v.source+'@'+v.by.toLowerCase(),{id:v.id,time:v.time},400);
+      }
+      run = [];
+    }
+    for (const entry of list) {
+      const item = entry?.content?.itemContent;
+      if (options.hideRecommendations && !entry?.content?.items &&
+          (/^(?:who-to-follow|suggested-tweet|recommended-tweet)-/i.test(entry?.entryId) ||
+           item?.isRecommendation === true || item?.is_recommendation === true)) {
+        stats.suggestions++;
+        continue;
+      }
+      const v = event(entry);
+      if (!v) { flush(); output.push(entry); continue; }
+      if (seen.has(v.id)) { stats.duplicates++; continue; }
+      seen.add(v.id);
+      run.push(v);
+    }
+    flush();
+    list.splice(0,list.length,...output);
+  }
+  function process(data,url) {
+    try {
+      visit(data);
+      if (latest(url)) {
+        const home = data?.data?.home;
+        const instructions = home?.home_timeline_urt?.instructions ?? home?.timeline?.instructions ?? data?.instructions ?? data?.data?.instructions;
+        if (Array.isArray(instructions)) for (const instruction of instructions) {
+          if (Array.isArray(instruction?.entries)) order(instruction.entries);
+        }
+      }
+    } catch { stats.failed++; }
     return data;
   }
-  function processText(text) {
+  const changes = () => stats.removed + stats.breaks + stats.duplicates + stats.reordered + stats.suggestions;
+  function processText(text,url) {
     if (typeof text !== 'string' || !/"(?:entries|instructions|moduleItems|extended_entities|mediaDetails|video_info|video_ads|videoAds|ad_breaks|adBreaks|\w+RollAds|\w+roll_ads)"/.test(text)) return text;
     try {
-      const n = stats.removed + stats.breaks;
-      const data = process(JSON.parse(text));
-      return n === stats.removed + stats.breaks ? text : JSON.stringify(data);
+      const n = changes();
+      const data = process(JSON.parse(text),url);
+      return n === changes() ? text : JSON.stringify(data);
     } catch { return text; }
+  }
+  function signal(url,status,retry) {
+    if (!/^\/home\/?$/.test(location.pathname) || !/\/Home(?:Latest)?Timeline\/?$/i.test(new URL(url).pathname)) return;
+    const root = document.documentElement;
+    if (!root || status == null) return;
+    if (status === 429 || status === 0 || status >= 500) {
+      const wait = Number(retry)*1000 || Date.parse(retry)-Date.now() || 0;
+      const count = Math.min(6,Number(root.dataset.classicFailures || 0)+1);
+      root.dataset.classicFailures = String(count);
+      root.dataset.classicRetry = String(Math.max(Number(root.dataset.classicRetry || 0),
+        Date.now()+Math.max(wait,(status === 429 ? 60000 : 15000)*2**(count-1))));
+    } else if (status >= 200 && status < 300) {
+      delete root.dataset.classicFailures;
+    }
   }
   if (window.Response) {
     for (const key of ['json','text']) {
       const original = Response.prototype[key];
       Response.prototype[key] = function(...args) {
         const result = original.apply(this,args);
-        return eligible(this.url) ? result.then(key === 'json' ? process : processText) : result;
+        if (!eligible(this.url)) return result;
+        signal(this.url,this.status,this.headers?.get('Retry-After'));
+        return result.then(value=>(key === 'json' ? process : processText)(value,this.url));
       };
     }
   }
@@ -151,7 +232,8 @@ enum TimelineScript {
       if (this.readyState !== 4 || !['','text','json'].includes(this.responseType) || !eligible(this.responseURL)) return raw;
       const prior = cache.get(this);
       if (prior && prior.raw === raw) return prior.result;
-      const result = typeof raw === 'string' ? processText(raw) : process(raw);
+      signal(this.responseURL,this.status,this.getResponseHeader?.('Retry-After'));
+      const result = typeof raw === 'string' ? processText(raw,this.responseURL) : process(raw,this.responseURL);
       cache.set(this,{raw,result});
       return result;
     }});

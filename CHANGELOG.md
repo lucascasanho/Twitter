@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.6.0 · build 10
+
+- Seleção de Seguindo e Recente, aviso de ordem incerta e atualização incremental pelos controles da home.
+- Ordenação limitada a blocos recentes reconhecidos. Deduplicação de eventos e células. Ancoragem por ID e distância na tela, indicador de novos tweets e detecção de possíveis lacunas.
+- Leitura local de texto por conta e restauração de posição usando WebKit e Swift. Consulte os limites e testes em ios/README.md.
+
 ## 0.5.1 · build 9
 
 - O botão nativo **Revisar texto** exibe um rascunho corrigido assim que o usuário o solicita. O texto original continua no compositor até a confirmação.

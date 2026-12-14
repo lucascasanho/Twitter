@@ -30,6 +30,8 @@ enum ClassicPageScript {
   style.id = 'twitter-classic-local';
   (document.head || document.documentElement).appendChild(style);
   let scheduled = false, lastPath = '', manual = false, attempted = false;
+  let sortAttempted = false, menuOpened = false, selectedRecent = false, lastAccount = '';
+  const previousRows = new WeakMap();
   const adMarker = '[data-testid="promotedTrend"],[data-testid="promotedUser"],[data-testid="promotedVideo"],[data-testid="videoAd"],[data-testid="adSlot"],[data-testid="adBanner"],[data-promoted="true"],[data-ad-id]:not([data-ad-id=""]),[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"],[class*="data-ad-disclosure"],[data-ad-disclosure],svg[data-icon="icon-promoted-square-fill"],[href="#icon-promoted-square-fill"],[href="#icon-promoted-square"]';
   const tweetSelector = 'article[data-testid="tweet"],article[role="article"],article';
   const cellSelector = 'li[data-index],[data-testid="cellInnerDiv"]';
@@ -39,9 +41,98 @@ enum ClassicPageScript {
   const adLabels = new Set(['ad','ads','promoted','sponsored','advertisement','anúncio','anuncio','publicidade','promovido','promovida','patrocinado','patrocinada','impulsionado','impulsionada','boosted']);
   const isHome = () => /^\/home\/?$/.test(location.pathname);
   const isAuth = () => /^\/(i\/flow|login|signup|account\/access)(\/|$)/.test(location.pathname);
-  const tabLabel = e => norm(e.innerText || e.getAttribute('aria-label'));
+  const tabLabel = e => norm(e.getAttribute('aria-label') || e.innerText || e.textContent);
   const following = new Set(['following','seguindo']);
   const forYou = new Set(['for you','para você']);
+  const recent = /^(?:recent|latest|most recent|recente|recentes|mais recentes)$/;
+  const popular = /^(?:popular|top|most popular|mais populares)$/;
+  const selected = el => ['aria-selected','aria-checked','aria-pressed'].some(k=>el.getAttribute(k)==='true');
+  const isFollowing = el => following.has(tabLabel(el)) || /^(following|seguindo)[\s,:·-]+(recent|latest|recente|popular|mais recentes)$/.test(tabLabel(el));
+  const safeControl = el => !el.closest('article,[role="dialog"],[hidden],[aria-hidden="true"],[contenteditable],form');
+  const sortControls = '[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],[role="tab"],button,[role="button"]';
+  function sortPair() {
+    for (const group of document.querySelectorAll('[role="menu"],[role="listbox"],[role="radiogroup"],[role="tablist"],[data-testid="primaryColumn"] > header')) {
+      if (!safeControl(group)) continue;
+      const nodes = [...group.querySelectorAll(sortControls)].filter(safeControl);
+      const latest = nodes.find(e=>recent.test(tabLabel(e)));
+      const top = nodes.find(e=>popular.test(tabLabel(e)));
+      if (latest && top) return {latest,top};
+    }
+  }
+  function resetFeed() {
+    manual = attempted = sortAttempted = menuOpened = selectedRecent = false;
+  }
+  function chooseFeed() {
+    if (!opt.preferFollowing || manual) return 'manual';
+    const list = [...document.querySelectorAll('[role="tablist"]')].find(el=>{
+      const tabs = [...el.querySelectorAll('[role="tab"]')];
+      return safeControl(el) && tabs.some(isFollowing) && tabs.some(e=>forYou.has(tabLabel(e)));
+    });
+    if (!list) return 'unknown';
+    const tab = [...list.querySelectorAll('[role="tab"]')].find(isFollowing);
+    const blocked = document.querySelector('[role="dialog"],[contenteditable="true"]:focus,textarea:focus,input:focus');
+    if (!selected(tab)) {
+      if (!attempted && !blocked) { attempted = true; tab.click(); }
+      return 'waiting';
+    }
+    const pair = sortPair();
+    if (pair && selected(pair.latest)) { selectedRecent = true; return 'recent'; }
+    if (pair && !blocked && !sortAttempted) {
+      sortAttempted = true;
+      pair.latest.click();
+      schedule();
+      return 'sorting';
+    }
+    if (pair && selected(pair.top)) { selectedRecent=false; return 'popular'; }
+    if (/\b(?:recent|latest|recente|recentes)$/.test(tabLabel(tab))) return 'recent';
+    if (!pair && !menuOpened && !blocked && !selectedRecent) {
+      const trigger = tab.querySelector('[aria-haspopup="menu"],[aria-haspopup="listbox"]') ||
+        (tab.matches('[aria-haspopup="menu"],[aria-haspopup="listbox"]') ? tab : null);
+      if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+        menuOpened = true;
+        trigger.click();
+        schedule();
+        return 'sorting';
+      }
+    }
+    if (/\bpopular$/.test(tabLabel(tab))) return 'popular';
+    return selectedRecent ? 'recent' : 'following';
+  }
+  function account() {
+    const profile = document.querySelector('a[data-testid="AppTabBar_Profile_Link"],a[data-testid="SideNav_Profile_Link"],[data-testid="DashDrawer"] a[data-testid="profile"]');
+    const handle = profile?.origin === location.origin && profile.pathname.match(/^\/(\w{1,15})\/?$/)?.[1];
+    const switcher = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_AccountSwitcher_Button"]');
+    const avatar = document.querySelector('header button [data-testid^="UserAvatar-Container-"],header [data-testid="AppTabBar_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"],[data-testid="SideNav_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"]');
+    return (handle || switcher?.textContent.match(/@(\w{1,15})\b/)?.[1] ||
+      avatar?.dataset.testid.match(/^UserAvatar-Container-(\w{1,15})$/)?.[1] || '').toLowerCase();
+  }
+  function identifyRows(active) {
+    const seen = new Set(), collapsed = new Set();
+    if (active) for (const row of document.querySelectorAll('main article,[data-testid="primaryColumn"] article')) {
+      if (row.parentElement.closest('article,[role="dialog"],[data-testid="sidebarColumn"],[data-classic-ad-hidden]') || row.matches('[data-classic-ad-hidden]')) continue;
+      const time = [...row.querySelectorAll('a[href] time')].find(e=>!e.closest('[data-testid="quoteTweet"],[data-testid="card.wrapper"],[data-testid="tweetText"],div[role="link"]'));
+      const link = time?.closest('a');
+      const source = link?.origin === location.origin && link.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1];
+      const context = row.querySelector('[data-testid="socialContext"]');
+      const by = (context?.closest('a') || context?.querySelector('a'))?.pathname.match(/^\/(\w+)\/?$/)?.[1]?.toLowerCase();
+      const share = by && window.__classicTimeline?.share(source+'@'+by);
+      const id = share?.id || source;
+      const stamp = share?.time || Date.parse(time?.dateTime);
+      if (!id || !Number.isFinite(stamp)) { delete row.dataset.classicId; continue; }
+      // During account switching the previous feed can outlive its header.
+      const old = previousRows.get(row);
+      if (old?.owner && old.id === id && old.owner !== lastAccount) { delete row.dataset.classicId; continue; }
+      previousRows.set(row,{id,owner:lastAccount});
+      row.dataset.classicId = id;
+      row.dataset.classicTime = String(stamp);
+      if (seen.has(id)) collapsed.add(adTarget(row));
+      seen.add(id);
+    }
+    document.querySelectorAll('[data-classic-duplicate]').forEach(e=>{
+      if (!collapsed.has(e)) delete e.dataset.classicDuplicate;
+    });
+    collapsed.forEach(e=>e.dataset.classicDuplicate='1');
+  }
   const controls = [
     'button','[role="button"]','[role="menuitem"]','[role="tab"]','[role="heading"]',
     '[role="alert"]','[role="status"]','[data-testid="toast"]','[data-testid="notification"]',
@@ -215,29 +306,37 @@ enum ClassicPageScript {
     // Keep a measurable zero-height box for virtual list ResizeObservers.
     // Don't modify transforms, sibling positions, scroll offsets or React keys.
     if (!isAuth() && opt.hidePromoted) css += '[data-classic-ad-hidden]{list-style:none!important;box-sizing:border-box!important;height:0!important;max-height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;pointer-events:none!important}[data-classic-ad-hidden]>*{display:none!important}';
+    css += '[data-classic-duplicate]{height:0!important;min-height:0!important;max-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important}[data-classic-duplicate]>*{display:none!important}';
     if (style.textContent !== css) style.textContent = css;
   }
   function apply() {
     scheduled = false;
-    if (lastPath !== location.pathname) { lastPath = location.pathname; fullScan = true; manual = false; attempted = false; }
+    if (lastPath !== location.pathname) { lastPath = location.pathname; fullScan = true; resetFeed(); }
     setCSS();
     filterAds();
+    const root = document.documentElement;
+    if (!isHome()) {
+      if (isAuth() || location.pathname === '/logout') {
+        lastAccount='';
+        window.__classicTimeline?.clearShares();
+      }
+      delete root.dataset.classicFeed;
+      delete root.dataset.classicAccount;
+      identifyRows(false);
+      document.dispatchEvent(new Event('classic-feed'));
+    }
     if (isAuth()) { dirty.clear(); return; }
     configureVideos();
     window.__classicMedia?.refresh();
     updateLabels();
-    if (!opt.preferFollowing || manual || attempted || !isHome()) return;
-    // Only act on an actual home tab list containing both feed tabs.
-    const list = Array.from(document.querySelectorAll('[role="tablist"]')).find(el => {
-      const tabs = Array.from(el.querySelectorAll('[role="tab"]'));
-      return tabs.some(e => following.has(tabLabel(e))) && tabs.some(e => forYou.has(tabLabel(e)));
-    });
-    if (!list || list.closest('article,[role="dialog"]')) return;
-    const tab = Array.from(list.querySelectorAll('[role="tab"]')).find(e => following.has(tabLabel(e)));
-    if (!tab || tab.getAttribute('aria-selected') === 'true') { attempted = true; return; }
-    if (document.querySelector('[role="dialog"],[contenteditable="true"]:focus')) return;
-    attempted = true;
-    tab.click();
+    if (!isHome()) return;
+    const owner = account();
+    if (owner && lastAccount && owner !== lastAccount) { resetFeed(); window.__classicTimeline?.clearShares(); }
+    if (owner) lastAccount = owner;
+    root.dataset.classicAccount = owner;
+    const state = root.dataset.classicFeed = chooseFeed();
+    identifyRows(['recent','following'].includes(state));
+    document.dispatchEvent(new Event('classic-feed'));
   }
   function schedule() {
     if (scheduled) return;
@@ -247,7 +346,10 @@ enum ClassicPageScript {
   document.addEventListener('click', e => {
     if (!e.isTrusted || !(e.target instanceof Element) || !isHome()) return;
     const tab = e.target.closest('[role="tab"]');
-    if (tab && (following.has(tabLabel(tab)) || forYou.has(tabLabel(tab)))) manual = true;
+    const pair = sortPair(), control = e.target.closest(sortControls);
+    if (tab && safeControl(tab) && !isFollowing(tab) || pair && control === pair.top) manual = true;
+    if (tab && isFollowing(tab) || pair && control === pair.latest) { resetFeed(); menuOpened = true; }
+    schedule();
   }, true);
   window.__TWITTER_CLASSIC__ = {
     diagnostic() {
@@ -257,9 +359,10 @@ enum ClassicPageScript {
       fullScan = true;
       Object.assign(opt,next);
       window.__classicTimeline?.update(next);
-      if (reset) { manual = false; attempted = false; }
+      if (reset) resetFeed();
       schedule();
-    }
+    },
+    refreshHome() { if (isHome()) { resetFeed(); schedule(); } }
   };
   new MutationObserver(records=>{
     for (const record of records) {
@@ -279,7 +382,7 @@ enum ClassicPageScript {
       }
     }
     schedule();
-  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
+  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-expanded','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
   window.addEventListener('popstate',schedule);
   schedule();
 })();

@@ -40,6 +40,7 @@ q('following').addEventListener('click',()=>clicks++);
     await delay(); assert(hidden('pt')); assert(hidden('marker')); assert.equal(clicks,1);
     console.log('DOM fixtures passed');
     await require('./test_timeline.cjs')();
+    await require('./test_reading.cjs')();
     await require('./test_unread.cjs')();
     await require('./test_playback.cjs')();
     await require('./test_grok.cjs')();

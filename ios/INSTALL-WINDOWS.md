@@ -12,6 +12,18 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.6.0 · build 10
+
+Guarde o IPA assinado anterior e instale a atualização com a mesma identidade. Valide estes cenários em um iPhone com sessão própria.
+
+1. Confira Seguindo e Recente em português e inglês após login, reativação e gesto de atualizar. Teste a seleção manual e o aviso se Popular persistir. Confira que o teclado, rascunho e login continuam intactos.
+2. Pare no meio de um tweet e anote a primeira linha visível. Espere novas publicações, carregue fotos e GIFs, abra vídeo, conversa e perfil e volte. Compare a posição. Teste também depois de encerrar o app. Confira o contador e o caminho do mais antigo para o mais novo.
+3. Depois de algumas horas, confira o aviso de lacuna, a presença do controle do site e o retorno à âncora. Não force rate limits. Procure duplicatas, espaços de anúncios e saltos em uso prolongado.
+4. Teste Leitura local, modo avião, reabertura, reconexão, troca de conta, saída e limpeza. A cópia tem só texto e pode estar desatualizada. Sem conta identificada ou sem gravação anterior a cópia não estará disponível.
+5. Repita notificações, áudio de outro app, vídeos por toque, GIFs, downloads, termos clássicos, menus, filtros e revisão das versões abaixo.
+
+Para desativar o acompanhamento, desligue **Priorizar Seguindo → Recente**. Para voltar ao código anterior, reverta os commits desta entrega em development, começando pelo mais recente. A base é `40f301a`. Atribua build superior ao instalado para uma nova distribuição. Uma reinstalação pode perder a sessão e a leitura local.
+
 ### Versão 0.5.1 · build 9
 
 Instale por cima da versão anterior com a mesma conta e o mesmo identificador no Sideloadly. Abra o compositor e digite “ola  mundo ,vc tambem?”. Toque em **Revisar texto** na barra acima do teclado. Confira a sugestão “Olá mundo, você também?”. Teste cancelar, restaurar e aplicar, inclusive em uma resposta ou uma sequência de tweets. A ferramenta de geração de imagens do site não faz parte desse fluxo.

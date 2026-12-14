@@ -3,6 +3,7 @@ import WebKit
 
 struct TwitterWebView: UIViewRepresentable {
     let notifications: NotificationService
+    let reading: ReadingStore
     let observeUnread: Bool
     let destination: Inbox?
     let downloads: DownloadModel
@@ -28,6 +29,7 @@ struct TwitterWebView: UIViewRepresentable {
         contentController.add(context.coordinator, name: "classic")
         contentController.add(context.coordinator, contentWorld: .defaultClient, name: "unread")
         contentController.add(context.coordinator, contentWorld: .defaultClient, name: "review")
+        contentController.addScriptMessageHandler(reading, contentWorld: .defaultClient, name: "reading")
         context.coordinator.observing = observeUnread
         context.coordinator.installScripts(on: contentController, options: optionsScript)
 
@@ -39,6 +41,7 @@ struct TwitterWebView: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        reading.view = webView
         context.coordinator.options = optionsScript
         context.coordinator.activationID = activationID
         context.coordinator.diagnosticID = diagnosticID
@@ -112,6 +115,7 @@ struct TwitterWebView: UIViewRepresentable {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "unread", contentWorld: .defaultClient)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "review", contentWorld: .defaultClient)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "reading", contentWorld: .defaultClient)
         webView.navigationDelegate = nil
     }
 
@@ -132,6 +136,8 @@ struct TwitterWebView: UIViewRepresentable {
                 + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
             controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            controller.addUserScript(WKUserScript(source: ReadingScript.source, injectionTime: .atDocumentEnd,
+                                                   forMainFrameOnly: true, in: .defaultClient))
             controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
             if observing {
@@ -189,9 +195,19 @@ struct TwitterWebView: UIViewRepresentable {
                   !url.path.hasPrefix("/i/flow"), !url.path.hasPrefix("/login"),
                   !url.path.hasPrefix("/compose") else { sender.endRefreshing(); return }
             view.evaluateJavaScript("!!document.querySelector('[role=dialog],[contenteditable=true]:focus,textarea:focus,input:focus')") { value, _ in
-                guard value as? Bool == false, view.url == url, view.reload() != nil else {
+                guard value as? Bool == false, view.url == url else {
                     sender.endRefreshing()
                     return
+                }
+                if url.path == "/home" || url.path == "/home/" {
+                    view.evaluateJavaScript("window.classicReading?.refresh()", in: nil, in: .defaultClient) { _ in
+                        guard view.url == url else { sender.endRefreshing(); return }
+                        view.evaluateJavaScript("window.__TWITTER_CLASSIC__?.refreshHome()") { _, _ in
+                            sender.endRefreshing()
+                        }
+                    }
+                } else if view.reload() == nil {
+                    sender.endRefreshing()
                 }
             }
         }
@@ -273,6 +289,15 @@ struct TwitterWebView: UIViewRepresentable {
             applyOptions(to: webView)
             isLoading.wrappedValue = false
             loadError.wrappedValue = nil
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            if webView.url?.path == "/home", hosts.contains(webView.url?.host ?? "") {
+                webView.reload()
+            } else {
+                isLoading.wrappedValue = false
+                loadError.wrappedValue = "O iOS encerrou a página."
+            }
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

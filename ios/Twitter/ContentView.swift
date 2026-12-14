@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct ContentView: View {
     @ObservedObject var notifications: NotificationService
@@ -15,6 +16,7 @@ struct ContentView: View {
     @AppStorage("preferFollowing") private var preferFollowing = true
     @State private var refreshID = UUID()
     @StateObject private var downloads = DownloadModel()
+    @StateObject private var reading = ReadingStore()
     @StateObject private var review = ReviewModel()
     @AppStorage("offeredNotificationsV2") private var offeredNotifications = false
     @State private var offeringNotifications = false
@@ -26,6 +28,7 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             TwitterWebView(
                 notifications: notifications,
+                reading: reading,
                 observeUnread: notifications.preferences.enabled,
                 destination: notifications.destination,
                 downloads: downloads,
@@ -64,6 +67,9 @@ struct ContentView: View {
                         .multilineTextAlignment(.center)
                     Button("Tentar novamente") { refreshID = UUID() }
                         .buttonStyle(.borderedProminent)
+                    if let owner = reading.available {
+                        Button("Ler tweets salvos de @" + owner) { reading.openLast() }
+                    }
                 }
                 .padding(20)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -125,11 +131,15 @@ struct ContentView: View {
         .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
             DownloadView(model: downloads)
         }
+        .sheet(item: $reading.selection) { selection in
+            CachedReadingView(selection: selection)
+        }
         .onChange(of: notifications.destination) { destination in
             if destination != nil { showingSettings = false }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
+                reading.view?.evaluateJavaScript("window.classicReading?.save()", in: nil, in: .defaultClient, completionHandler: nil)
                 wasBackgrounded = true
                 notifications.scheduleRefresh()
             }
@@ -160,8 +170,8 @@ struct ContentView: View {
                     }
 
                     Section("Feed") {
-                        Toggle("Priorizar Seguindo", isOn: $preferFollowing)
-                        Text("Tenta abrir Seguindo ao iniciar ou voltar ao app na tela inicial; respeita a seleção manual durante o uso.")
+                        Toggle("Priorizar Seguindo → Recente", isOn: $preferFollowing)
+                        Text("Ao abrir, voltar ou puxar para atualizar, procura a ordem recente. O app avisa quando o site não confirma a ordem.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
@@ -178,9 +188,21 @@ struct ContentView: View {
                         Toggle("Termos clássicos (Tweet e Retweet)", isOn: $classicTerms)
 
                         Toggle("Ocultar recomendações", isOn: $filterRecommendations)
-                        Text("Oculta apenas módulos identificados como sugestões de contas; preserva tweets comuns.")
+                        Text("Oculta sugestões de contas e recomendações identificadas nos lotes recentes.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+
+                    Section("Leitura local") {
+                        if let owner = reading.available {
+                            Button("Ler tweets salvos de @" + owner) {
+                                showingSettings = false
+                                reading.openLast()
+                            }
+                            Button("Limpar leitura de todas as contas", role: .destructive) { reading.clear() }
+                        }
+                        Text("Guarda no iPhone a posição e o texto de até 300 tweets por conta, nas três últimas contas. Sair da sessão reconhecida limpa as cópias.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
 
                     Section("Diagnóstico de anúncios") {

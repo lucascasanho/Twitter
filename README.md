@@ -3,6 +3,16 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.6.0 · build 10
+
+Na página inicial, o app procura **Seguindo → Recente** ao abrir, voltar do segundo plano ou puxar para atualizar. É possível trocar de aba manualmente. Se o site não confirmar a ordem ou mantiver Popular, aparece um aviso. O gesto na home agora procura a atualização incremental oferecida pelo site e preserva a página. Quando não houver esse controle, o app avisa.
+
+O contador de novos tweets parte do mais antigo ainda não visto entre os identificados. **Voltar para onde parei** tenta recuperar o tweet na tela, abrir a cópia local ou indicar o mais próximo entre os montados. **Carregar tweets intermediários** usa a opção do próprio site quando disponível. Uma janela sem sobreposição pode indicar uma lacuna, e a ausência do aviso não garante que todos os tweets chegaram.
+
+**Configurações → Leitura local** permite ler ou apagar os textos guardados. Se uma abertura falhar sem rede, a tela de erro oferece a última conta reconhecida. O arquivo protegido no aparelho pode incluir tweets de contas protegidas visíveis na sua sessão. Guarda até 300 itens por conta em até três contas identificadas pelo nome de usuário. Limpe as cópias antes de compartilhar o aparelho. Imagens e vídeos dependem do cache do WebKit. A leitura local é parcial e pode ficar desatualizada.
+
+Consulte [arquitetura, testes e limites](ios/README.md#timeline-060) e [validação no iPhone](ios/INSTALL-WINDOWS.md). O site controla quais tweets recebe, quais células mantém montadas e como pagina.
+
 ## Versão 0.5.1
 
 Escreva no compositor e toque em **Revisar texto** na barra do app. O iPhone monta um rascunho editável em português com sugestões de ortografia, acentuação, maiúsculas e espaçamento. Compare com o original e toque em **Aplicar**. Confira o resultado antes de publicar. O ícone de imagens do site continua separado.
