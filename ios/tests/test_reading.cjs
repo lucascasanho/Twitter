@@ -37,6 +37,15 @@ module.exports = async function test() {
   try {
     for (const name of ['TimelineScript','ClassicPageScript','ReadingScript']) w.eval(script(name));
     await delay(); await delay();
+    assert.deepEqual(controls,[]);
+    assert.equal(d.documentElement.dataset.classicFeed,'waiting');
+    get('following').setAttribute('aria-haspopup','menu');
+    get('following').click();
+    await delay();
+    assert.equal(d.documentElement.dataset.classicFeed,'popular');
+    assert.deepEqual(controls,['following']);
+    get('recent').click();
+    await delay();
     assert.deepEqual(controls,['following','recent']);
     assert.equal(d.documentElement.dataset.classicFeed,'recent');
     const expected=['tweet-'+second,'tweet-'+first,'tweet-1','conversation','tweet-8','cursor-bottom'];
@@ -71,7 +80,9 @@ module.exports = async function test() {
     get('recent').onclick=()=>{};
     w.__TWITTER_CLASSIC__.update({},true);
     await delay();
-    assert.match(d.body.textContent,/Popular ativo/);
+    assert.equal(d.documentElement.dataset.classicFeed,'popular');
+    assert(!get('classic-reading'));
+    assert.deepEqual(controls,['following','recent']);
     assert.deepEqual(await new w.Response(feed).json(),payload());
     w.history.pushState(null,'','/i/flow/login');
     w.__TWITTER_CLASSIC__.update({},true);

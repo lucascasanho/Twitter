@@ -29,8 +29,7 @@ enum ClassicPageScript {
   const style = document.createElement('style');
   style.id = 'twitter-classic-local';
   (document.head || document.documentElement).appendChild(style);
-  let scheduled = false, lastPath = '', manual = false, attempted = false;
-  let sortAttempted = false, menuOpened = false, selectedRecent = false, lastAccount = '';
+  let scheduled = false, lastPath = '', manual = false, lastAccount = '';
   const previousRows = new WeakMap();
   const adMarker = '[data-testid="promotedTrend"],[data-testid="promotedUser"],[data-testid="promotedVideo"],[data-testid="videoAd"],[data-testid="adSlot"],[data-testid="adBanner"],[data-promoted="true"],[data-ad-id]:not([data-ad-id=""]),[data-testid="promotedTweet"],[data-testid="PromotedTweet"],[data-testid="adLabel"],[data-testid="promotedIndicator"],[class*="data-ad-disclosure"],[data-ad-disclosure],svg[data-icon="icon-promoted-square-fill"],[href="#icon-promoted-square-fill"],[href="#icon-promoted-square"]';
   const tweetSelector = 'article[data-testid="tweet"],article[role="article"],article';
@@ -49,10 +48,10 @@ enum ClassicPageScript {
   const selected = el => ['aria-selected','aria-checked','aria-pressed'].some(k=>el.getAttribute(k)==='true');
   const isFollowing = el => following.has(tabLabel(el)) || /^(following|seguindo)[\s,:·-]+(recent|latest|recente|popular|mais recentes)$/.test(tabLabel(el));
   const safeControl = el => !el.closest('article,[role="dialog"],[hidden],[aria-hidden="true"],[contenteditable],form');
-  const sortControls = '[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],[role="tab"],button,[role="button"]';
+  const sortControls = '[role="radio"],[role="tab"],button,[role="button"]';
   function sortPair() {
-    for (const group of document.querySelectorAll('[role="menu"],[role="listbox"],[role="radiogroup"],[role="tablist"],[data-testid="primaryColumn"] > header')) {
-      if (!safeControl(group)) continue;
+    for (const group of document.querySelectorAll('[role="radiogroup"],[role="tablist"],[data-testid="primaryColumn"] > header')) {
+      if (!safeControl(group) || group.closest('[role="menu"],[role="listbox"]')) continue;
       const nodes = [...group.querySelectorAll(sortControls)].filter(safeControl);
       const latest = nodes.find(e=>recent.test(tabLabel(e)));
       const top = nodes.find(e=>popular.test(tabLabel(e)));
@@ -60,7 +59,7 @@ enum ClassicPageScript {
     }
   }
   function resetFeed() {
-    manual = attempted = sortAttempted = menuOpened = selectedRecent = false;
+    manual = false;
   }
   function chooseFeed() {
     if (!opt.preferFollowing || manual) return 'manual';
@@ -70,33 +69,11 @@ enum ClassicPageScript {
     });
     if (!list) return 'unknown';
     const tab = [...list.querySelectorAll('[role="tab"]')].find(isFollowing);
-    const blocked = document.querySelector('[role="dialog"],[contenteditable="true"]:focus,textarea:focus,input:focus');
-    if (!selected(tab)) {
-      if (!attempted && !blocked) { attempted = true; tab.click(); }
-      return 'waiting';
-    }
+    if (!selected(tab)) return 'waiting';
     const pair = sortPair();
-    if (pair && selected(pair.latest)) { selectedRecent = true; return 'recent'; }
-    if (pair && !blocked && !sortAttempted) {
-      sortAttempted = true;
-      pair.latest.click();
-      schedule();
-      return 'sorting';
-    }
-    if (pair && selected(pair.top)) { selectedRecent=false; return 'popular'; }
-    if (/\b(?:recent|latest|recente|recentes)$/.test(tabLabel(tab))) return 'recent';
-    if (!pair && !menuOpened && !blocked && !selectedRecent) {
-      const trigger = tab.querySelector('[aria-haspopup="menu"],[aria-haspopup="listbox"]') ||
-        (tab.matches('[aria-haspopup="menu"],[aria-haspopup="listbox"]') ? tab : null);
-      if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
-        menuOpened = true;
-        trigger.click();
-        schedule();
-        return 'sorting';
-      }
-    }
-    if (/\bpopular$/.test(tabLabel(tab))) return 'popular';
-    return selectedRecent ? 'recent' : 'following';
+    if ((pair && selected(pair.top)) || /\bpopular$/.test(tabLabel(tab))) return 'popular';
+    if ((pair && selected(pair.latest)) || /\b(?:recent|latest|recente|recentes)$/.test(tabLabel(tab))) return 'recent';
+    return 'following';
   }
   function account() {
     const profile = document.querySelector('a[data-testid="AppTabBar_Profile_Link"],a[data-testid="SideNav_Profile_Link"],[data-testid="DashDrawer"] a[data-testid="profile"]');
@@ -108,6 +85,7 @@ enum ClassicPageScript {
   }
   function identifyRows(active) {
     const seen = new Set(), collapsed = new Set();
+    let confirmed = false;
     if (active) for (const row of document.querySelectorAll('main article,[data-testid="primaryColumn"] article')) {
       if (row.parentElement.closest('article,[role="dialog"],[data-testid="sidebarColumn"],[data-classic-ad-hidden]') || row.matches('[data-classic-ad-hidden]')) continue;
       const time = [...row.querySelectorAll('a[href] time')].find(e=>!e.closest('[data-testid="quoteTweet"],[data-testid="card.wrapper"],[data-testid="tweetText"],div[role="link"]'));
@@ -123,6 +101,7 @@ enum ClassicPageScript {
       const old = previousRows.get(row);
       if (old?.owner && old.id === id && old.owner !== lastAccount) { delete row.dataset.classicId; continue; }
       previousRows.set(row,{id,owner:lastAccount});
+      if (window.__classicTimeline?.recent?.(id)) confirmed = true;
       row.dataset.classicId = id;
       row.dataset.classicTime = String(stamp);
       if (seen.has(id)) collapsed.add(adTarget(row));
@@ -132,6 +111,7 @@ enum ClassicPageScript {
       if (!collapsed.has(e)) delete e.dataset.classicDuplicate;
     });
     collapsed.forEach(e=>e.dataset.classicDuplicate='1');
+    return confirmed;
   }
   const controls = [
     'button','[role="button"]','[role="menuitem"]','[role="tab"]','[role="heading"]',
@@ -303,12 +283,14 @@ enum ClassicPageScript {
       if (opt.hidePromoted) rules.push('[data-testid="SideNav_Ads_Link"],[data-testid="adsManager"],:is(nav,[role="menu"],[data-testid="DashDrawer"],[data-testid="sidebarColumn"]) a:is([href^="https://ads.twitter.com/"],[href^="https://ads.x.com/"],[href="/i/ads"],[href="/i/ads_manager"],[href^="/i/ads/"])');
       if (opt.hideRecommendations) rules.push('[data-testid="whoToFollow"]');
       if (opt.hidePremium) rules.push('[data-testid="premiumBanner"],[data-testid="premiumPrompt"],:is([role="menu"],[data-testid="DashDrawer"]) a:is([href^="/i/premium_sign_up"],[href^="/i/verified-choose"],[href="/i/premium"]),[data-testid="premium-upsell"],[data-testid="premiumUpsell"],[data-testid="subscriptionsUpsell"],[data-testid="super-upsell"],[data-testid="premium-signup"],nav a[href="/i/premium_sign_up"],nav a[href="/i/verified-choose"],nav a[href="/i/premium"],[data-testid="sidebarColumn"] a[href="/i/premium_sign_up"],[data-testid="sidebarColumn"] a[href="/i/verified-choose"],[data-testid="SideNav_Premium_Link"]');
-      if (opt.classicTerms) rules.push('header a[data-testid="AppTabBar_Logo_Link"],header a[href="/home"]:is([aria-label="X"],[aria-label="Twitter"])');
+      if (opt.hidePromoted) rules.push('[data-testid="promoteTweet"],[data-testid="promoteTweetButton"],[data-testid="promotePost"]');
+      document.documentElement.toggleAttribute('data-classic-brand',opt.classicTerms && isHome());
     }
     let css = rules.length ? rules.join(',\n') + '{display:none!important}' : '';
     // Keep a measurable zero-height box for virtual list ResizeObservers.
     // Don't modify transforms, sibling positions, scroll offsets or React keys.
     if (!isAuth() && opt.hidePromoted) css += '[data-classic-ad-hidden]{list-style:none!important;box-sizing:border-box!important;height:0!important;max-height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;pointer-events:none!important}[data-classic-ad-hidden]>*{display:none!important}';
+    css += '[data-classic-live-count]{display:none!important}';
     css += '[data-classic-duplicate]{height:0!important;min-height:0!important;max-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important}[data-classic-duplicate]>*{display:none!important}';
     if (style.textContent !== css) style.textContent = css;
   }
@@ -318,6 +300,7 @@ enum ClassicPageScript {
     setCSS();
     filterAds();
     const root = document.documentElement;
+    if (isAuth()) root.removeAttribute('data-classic-brand');
     const viewer = isAuth() || location.pathname==='/logout' ? '' : account();
     root.dataset.classicViewer = viewer;
     document.dispatchEvent(new Event('classic-navigation'));
@@ -341,7 +324,7 @@ enum ClassicPageScript {
     if (owner) lastAccount = owner;
     root.dataset.classicAccount = owner;
     const state = root.dataset.classicFeed = chooseFeed();
-    identifyRows(['recent','following'].includes(state));
+    if (identifyRows(['recent','following'].includes(state)) && state==='following') root.dataset.classicFeed='recent';
     document.dispatchEvent(new Event('classic-feed'));
   }
   function schedule() {
@@ -352,9 +335,11 @@ enum ClassicPageScript {
   document.addEventListener('click', e => {
     if (!e.isTrusted || !(e.target instanceof Element) || !isHome()) return;
     const tab = e.target.closest('[role="tab"]');
-    const pair = sortPair(), control = e.target.closest(sortControls);
-    if (tab && safeControl(tab) && !isFollowing(tab) || pair && control === pair.top) manual = true;
-    if (tab && isFollowing(tab) || pair && control === pair.latest) { resetFeed(); menuOpened = true; }
+    if (tab && safeControl(tab) && forYou.has(tabLabel(tab))) manual = true;
+    if (tab && isFollowing(tab)) resetFeed();
+    const menuItem = e.target.closest('[role="menuitemradio"],[role="menuitem"],[role="option"]');
+    if (menuItem && safeControl(menuItem) && popular.test(tabLabel(menuItem))) manual=true;
+    if (menuItem && safeControl(menuItem) && recent.test(tabLabel(menuItem))) resetFeed();
     schedule();
   }, true);
   window.__TWITTER_CLASSIC__ = {
@@ -376,7 +361,7 @@ enum ClassicPageScript {
     for (const record of records) {
       const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       if (!el) continue;
-      if (el.closest('[data-classic-preview],#classic-reading')) continue;
+      if (el.closest('[data-classic-preview],#classic-reading,[data-classic-batch],#classic-bird')) continue;
       // Numeric engagement changes cannot introduce a disclosure or edit a draft.
       if (record.type==='characterData' && /^[\d.,\s]+$/.test(record.target.data) &&
           el.closest('[data-testid="like"],[data-testid="unlike"],[data-testid="reply"],[data-testid="bookmark"]')) continue;

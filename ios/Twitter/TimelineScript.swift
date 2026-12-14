@@ -22,10 +22,11 @@ enum TimelineScript {
   }
   const stats = { removed:0, breaks:0, failed:0, reordered:0, duplicates:0, suggestions:0 };
   let options = { hidePromoted:true, hidePremium:true, preferFollowing:true, hideRecommendations:true };
-  const shares = new Map();
+  const shares = new Map(), chronological = new Map();
   window.__classicTimeline = {
     stats, lookup:id => media.get(id), assetKey, forAsset:key => byAsset.get(key),
-    share:id => shares.get(id), clearShares:() => shares.clear(),
+    share:id => shares.get(id), recent:id => chronological.has(id),
+    clearShares() { shares.clear(); chronological.clear(); media.clear(); byAsset.clear(); },
     update:next => { options = {...options,...next}; }
   };
   function eligible(raw) {
@@ -162,6 +163,7 @@ enum TimelineScript {
       }
       for (const v of run) {
         output.push(v.entry);
+        index(chronological,v.id,true,600);
         if (v.source && v.by) index(shares,v.source+'@'+v.by.toLowerCase(),{id:v.id,time:v.time},400);
       }
       run = [];

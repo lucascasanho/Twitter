@@ -207,7 +207,7 @@ struct ContentView: View {
 
                     Section("Feed") {
                         Toggle("Priorizar Seguindo → Recente", isOn: $preferFollowing)
-                        Text("Ao abrir, voltar ou puxar para atualizar, procura a ordem recente. O app avisa quando o site não confirma a ordem.")
+                        Text("Selecione Seguindo e Recente no site. O Twitter preserva sua leitura e busca novidades quando reconhece essa ordem.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
