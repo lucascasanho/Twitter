@@ -11,12 +11,14 @@ enum MediaPageScript {
   const timeline = window.__classicTimeline;
   const allowed = url => typeof url === 'string' &&
     /^https:\/\/(?:video|pbs)\.twimg\.com\/[^#]+/i.test(url) &&
+    !/\/(?:init|seg(?:ment)?)[_-]?\d*\.|\/(?:pl|aud)\/.*\.mp4(?:\?|$)/i.test(url) &&
     /(?:\.(?:gif|mp4|m3u8)(?:\?|$)|[?&]format=(?:gif|mp4|m3u8)(?:&|$))/i.test(url);
   function statusID(root) {
-    const path = root.querySelector('a[href*="/status/"] time')?.closest('a')?.pathname
-      || root.querySelector('a[href*="/status/"]')?.pathname
-      || (!root.matches('article,[data-testid="quoteTweet"]') ? location.pathname : '');
-    return path.match(/\/status\/(\d+)/)?.[1];
+    const links=[...root.querySelectorAll('a[href*="/status/"]')].filter(link=>
+      link.origin===location.origin && targetRoot(link)===root && !link.closest('[data-testid="tweetText"]'));
+    const path=links.find(a=>a.querySelector('time'))?.pathname || links[0]?.pathname ||
+      (root.matches('[data-testid="quoteTweet"]') ? '' : location.pathname);
+    return path.match(/^\/\w+\/status\/(\d+)(?:\/|$)/)?.[1];
   }
   function targetRoot(el) {
     return el.closest('[data-testid="quoteTweet"],article,[role="dialog"]') || el.closest(player) || el.parentElement;
@@ -27,10 +29,12 @@ enum MediaPageScript {
     const key = [el.poster,...sources,host?.querySelector('img')?.src].map(timeline.assetKey).find(Boolean);
     const indexed = timeline.forAsset(key);
     const clips = timeline.lookup(statusID(root)) || [];
-    const all = [...root.querySelectorAll(media)].filter(x=>targetRoot(x) === root);
-    const index = root.matches('article,[data-testid="quoteTweet"]') ? all.indexOf(el)
+    const all = [...new Set([...root.querySelectorAll(player+','+media)]
+      .filter(x=>targetRoot(x)===root && !(x.matches(player) && x.querySelector(player)))
+      .map(x=>x.closest(player) || x))];
+    const index = root.matches('article,[data-testid="quoteTweet"]') ? all.indexOf(el.closest(player) || el)
       : Number(location.pathname.match(/\/video\/(\d+)/)?.[1] || 1)-1;
-    const candidate = clips[index];
+    const candidate = all.length===clips.length || !root.matches('article,[data-testid="quoteTweet"]') ? clips[index] : null;
     const known = candidate?.urls.map(timeline.assetKey).find(Boolean);
     const match = indexed || (key && known && key !== known ? null : candidate);
     if (searchResources && key && !match) {
@@ -50,7 +54,9 @@ enum MediaPageScript {
   function clipsFor(root,selected) {
     if (selected) return [resolve(selected,root,true)].filter(Boolean);
     const clips = timeline.lookup(statusID(root));
-    return clips?.length ? clips : [...root.querySelectorAll(media)].map(x=>resolve(x,targetRoot(x),true)).filter(Boolean);
+    return clips?.length ? clips : [...root.querySelectorAll(media+','+player)]
+      .filter(x=>targetRoot(x)===root && !(x.matches(player) && x.querySelector(player+','+media)))
+      .map(x=>resolve(x,root,true)).filter(Boolean);
   }
   function send(clips) {
     if (!blocked()) window.webkit?.messageHandlers.classic?.postMessage({action:'media',clips});
@@ -61,10 +67,11 @@ enum MediaPageScript {
     const original = host.matches(media) ? host : host.querySelector(media);
     const poster = original?.poster;
     for (let attempt=0;attempt<12;attempt++) {
-      if (!host.isConnected || blocked() || statusID(root) !== initial) return;
+      if (blocked()) return;
+      if (!host.isConnected || statusID(root) !== initial) { send([]); return; }
       const el = host.matches(media) ? host : host.querySelector(media);
-      if (poster && el?.poster && el.poster !== poster) return;
-      const clips = el ? clipsFor(targetRoot(el),el) : timeline.lookup(initial);
+      if (poster && el?.poster && el.poster !== poster) { send([]); return; }
+      const clips = el ? clipsFor(targetRoot(el),el) : clipsFor(root,host);
       if (clips?.length) { send(clips); return; }
       await new Promise(r=>setTimeout(r,250));
     }
@@ -94,12 +101,12 @@ enum MediaPageScript {
     });
     host.appendChild(b);
   }
-  let current = null;
+  let current = null, currentID;
   document.addEventListener('click',e=>{
     if (!e.isTrusted || blocked() || !(e.target instanceof Element)) return;
     const more = e.target.closest('[data-testid="caret"],button[aria-label="More"],button[aria-label="Mais"]');
     const article = more?.closest('article');
-    if (more) current = article;
+    if (more) { current = article; currentID = article && statusID(article); }
     else if (!e.target.closest('[role="menu"],[data-testid="Dropdown"]')) current = null;
   },true);
   // iOS may never emit contextmenu for inline videos. Cancel on scrolling,
@@ -145,6 +152,7 @@ enum MediaPageScript {
     }
     const label = pt() ? '↓ Baixar mídia' : '↓ Download media';
     const menu = document.querySelector('[role="menu"],[data-testid="Dropdown"]');
+    if (current && currentID!==statusID(current)) current=null;
     if (!current?.isConnected || !menu) {
       document.querySelectorAll('[data-classic-action="download"]').forEach(b=>b.remove());
     }

@@ -21,6 +21,7 @@ struct ContentView: View {
     @AppStorage("offeredNotificationsV2") private var offeredNotifications = false
     @State private var offeringNotifications = false
     @State private var showingSettings = false
+    @State private var reopenDownloads = false
     @State private var isLoading = false
     @State private var loadError: String?
 
@@ -153,7 +154,7 @@ struct ContentView: View {
         .alert("Compositor", isPresented: $review.showNotice) {
             Button("OK", role: .cancel) {}
         } message: { Text(review.notice) }
-        .sheet(isPresented: $downloads.presented, onDismiss: downloads.clear) {
+        .sheet(isPresented: $downloads.presented, onDismiss: downloads.closeOffer) {
             DownloadView(model: downloads)
         }
         .sheet(item: $reading.selection) { selection in
@@ -174,7 +175,9 @@ struct ContentView: View {
                 activationID = UUID()
             }
         }
-        .sheet(isPresented: $showingSettings) {
+        .sheet(isPresented: $showingSettings, onDismiss: {
+            if reopenDownloads { reopenDownloads = false; downloads.presented = true }
+        }) {
             NavigationStack {
                 Form {
                     Section {
@@ -187,6 +190,10 @@ struct ContentView: View {
                         } label: {
                             Label("Notificações", systemImage: "bell.badge")
                         }
+                        Button {
+                            reopenDownloads = true
+                            showingSettings = false
+                        } label: { Label("Downloads (\(downloads.jobs.count))", systemImage: "arrow.down.circle") }
                     }
 
                     Section("Aparência") {

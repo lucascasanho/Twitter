@@ -22,6 +22,9 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
           <div data-testid="videoPlayer" style="position:relative"><video></video></div>
         </article><aside></aside><button id="post">Postar</button>
         </html>`});
+      if (path === '/tweet') return route.fulfill({json:{rest_id:"345",mediaDetails:[2,3].map(i=>({
+        type:i===3?'animated_gif':'video',videoInfo:{variants:[{url:'https://video.twimg.com/ext_tw_video/'+i+'/vid/1280x720/file.mp4'}]}
+      }))}});
       if (path === '/timeline') return route.fulfill({json:{entries:[
         {entryId:'promoted-tweet-77'},
         {entryId:'tweet-12',content:{legacy:{id_str:'12',extended_entities:{media:[
@@ -56,6 +59,12 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
     await page.locator('[data-classic-action="download"]').tap({timeout:3000});
     await page.locator('[data-classic-action="media"]').tap({timeout:3000});
     assert.deepEqual(await page.evaluate(()=>messages.map(x=>x.clips[0].urls[0])),Array(2).fill('https://video.twimg.com/video.mp4'));
+    await page.evaluate(async()=>{
+      await (await fetch('/tweet')).json();
+      document.body.insertAdjacentHTML('beforeend','<article id="stills"><a href="/me/status/345"><time></time></a><div data-testid="videoPlayer" style="height:120px"></div><div data-testid="gifPlayer" style="height:120px"></div></article>');
+    });
+    await page.locator('#stills [data-classic-action="media"]').nth(1).tap({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>messages.at(-1).clips),[{gif:true,urls:['https://video.twimg.com/ext_tw_video/3/vid/1280x720/file.mp4']}]);
     await page.evaluate(()=>document.querySelector('#ad span').textContent='Item orgânico');
     await page.waitForSelector('#ad:not([data-classic-ad-hidden])',{timeout:3000});
     assert.equal(await gap(),130);

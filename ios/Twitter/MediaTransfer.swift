@@ -19,6 +19,23 @@ struct MediaClip {
             .first(where: { $0.name == "format" })?.value?.lowercased() ?? ""
     }
 
+    static func resolution(_ url: URL) -> Int? {
+        guard format(url) == "mp4" else { return nil }
+        for part in url.pathComponents {
+            let dimensions = part.split(separator: "x")
+            if dimensions.count == 2, let x = Int(dimensions[0]), let y = Int(dimensions[1]),
+               x > 0, y > 0, max(x, y) <= 16384 { return min(x, y) }
+        }
+        return nil
+    }
+
+    var sizes: [Int] { Set(sources.compactMap(Self.resolution)).sorted(by: >) }
+    func choosing(_ size: Int) -> MediaClip {
+        guard !gif, sizes.contains(size) else { return self }
+        let urls = sources.filter { Self.resolution($0) == size }
+        return MediaClip(["gif": false, "urls": urls.map(\.absoluteString)]) ?? self
+    }
+
     var videoAlternative: MediaClip? {
         guard gif else { return nil }
         return MediaClip(["gif": false, "urls": sources.map(\.absoluteString)])
@@ -55,6 +72,7 @@ typealias ReportProgress = @Sendable (Double) -> Void
 
 private final class TransferDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     let report: ReportProgress
+    private(set) var oversized = false
     let limit: Int64
     init(limit: Int64, report: @escaping ReportProgress) {
         self.limit = limit
@@ -72,22 +90,49 @@ private final class TransferDelegate: NSObject, URLSessionDownloadDelegate, @unc
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite total: Int64) {
-        if totalBytesWritten > limit || total > limit { downloadTask.cancel(); return }
+        if totalBytesWritten > limit || total > limit { oversized = true; downloadTask.cancel(); return }
         if total > 0 { report(min(Double(totalBytesWritten) / Double(total), 1)) }
     }
 }
 
 typealias MediaLoader = (URL, URLSession, Int64, @escaping ReportProgress) async throws -> URL
 
+enum TransferStep: String {
+    case preparing = "Preparando", downloading = "Baixando", processing = "Processando vídeo"
+    case converting = "Convertendo GIF", saving = "Salvando", ready = "Pronto para salvar"
+    case saved = "Concluído", failed = "Falhou", cancelled = "Cancelado"
+}
+
 enum MediaTransfer {
     static let maxBytes: Int64 = 512 * 1024 * 1024
+
+    static func sameFile(_ original: URL, _ destination: URL) -> Bool? {
+        do {
+            let a = try FileHandle(forReadingFrom: original)
+            defer { try? a.close() }
+            let b = try FileHandle(forReadingFrom: destination)
+            defer { try? b.close() }
+            var bytes = 0
+            while let chunk = try a.read(upToCount: 65536), !chunk.isEmpty {
+                guard try b.read(upToCount: chunk.count) == chunk else { return false }
+                bytes += chunk.count
+            }
+            let extra = try b.read(upToCount: 1)
+            return bytes > 0 && (extra?.isEmpty ?? true)
+        } catch { return nil }
+    }
 
     static func fetch(_ url: URL, session: URLSession, limit: Int64 = maxBytes,
                       report: @escaping ReportProgress) async throws -> URL {
         try Task.checkCancellation()
         guard MediaClip.allowed(url) else { throw MediaError.invalid }
         let delegate = TransferDelegate(limit: limit, report: report)
-        let (file, response) = try await session.download(for: URLRequest(url: url), delegate: delegate)
+        let file: URL, response: URLResponse
+        do { (file, response) = try await session.download(for: URLRequest(url: url), delegate: delegate) }
+        catch {
+            if delegate.oversized { throw MediaError.tooLarge }
+            throw error
+        }
         do {
             guard let http = response as? HTTPURLResponse, let final = http.url, MediaClip.allowed(final) else {
                 throw MediaError.invalid
@@ -99,7 +144,10 @@ enum MediaTransfer {
                     throw MediaError.invalid
                 }
             } else if http.statusCode != 200 { throw MediaError.http(http.statusCode) }
-            guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= limit else { throw MediaError.tooLarge }
+            let size = Int64(try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+            guard size <= limit else { throw MediaError.tooLarge }
+            guard size > 0, response.expectedContentLength < 0 || response.expectedContentLength == size ||
+                http.value(forHTTPHeaderField: "Content-Encoding") != nil else { throw MediaError.invalid }
             try Task.checkCancellation()
             return file
         } catch {
@@ -108,7 +156,8 @@ enum MediaTransfer {
         }
     }
 
-    static func run(_ clip: MediaClip, in folder: URL, loader: MediaLoader = fetch, report: @escaping ReportProgress) async throws -> URL {
+    static func run(_ clip: MediaClip, in folder: URL, loader: MediaLoader = fetch,
+                    phase: @escaping @Sendable (TransferStep) -> Void = { _ in }, report: @escaping ReportProgress) async throws -> URL {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
@@ -123,8 +172,9 @@ enum MediaTransfer {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let video = dir.appendingPathComponent("Twitter.mp4")
             let animation = dir.appendingPathComponent("Twitter.gif")
-            let weight = clip.gif ? 0.4 : 1.0
+
             do {
+                phase(.downloading)
                 report(0)
                 switch MediaClip.format(source) {
                 case "gif":
@@ -134,20 +184,32 @@ enum MediaTransfer {
                     try GIFEncoder.verify(animation)
                     return animation
                 case "m3u8":
-                    try await HLS.download(source, session: session, to: video, loader: loader) { report($0 * weight) }
+                    try await HLS.download(source, session: session, to: video, loader: loader, phase: phase, report: report)
                 default:
-                    let temp = try await loader(source, session, maxBytes) { report($0 * weight) }
+                    let temp = try await loader(source, session, maxBytes, report)
                     defer { try? FileManager.default.removeItem(at: temp) }
                     try FileManager.default.moveItem(at: temp, to: video)
                 }
+                phase(.processing)
                 let asset = AVURLAsset(url: video)
                 let duration = try await asset.load(.duration).seconds
-                guard duration.isFinite, duration > 0, let track = try await asset.loadTracks(withMediaType: .video).first
+                guard duration.isFinite, duration > 0, try await asset.load(.isPlayable),
+                      !(try await asset.load(.hasProtectedContent)), let track = try await asset.loadTracks(withMediaType: .video).first
                 else { throw MediaError.invalid }
+                let probe = AVAssetImageGenerator(asset: asset)
+                probe.maximumSize = CGSize(width: 128, height: 128)
+                probe.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)
+                probe.requestedTimeToleranceAfter = probe.requestedTimeToleranceBefore
+                let range = try await track.load(.timeRange)
+                _ = try await probe.image(at: range.start)
+                _ = try await probe.image(at: CMTime(seconds: range.start.seconds + range.duration.seconds * 0.95,
+                                                       preferredTimescale: 600))
+                try Task.checkCancellation()
                 if !clip.gif { return video }
+                phase(.converting)
                 let fps = try await track.load(.nominalFrameRate)
                 try await GIFEncoder.write(asset, seconds: duration, fps: Double(fps), to: animation) {
-                    report(weight + (1 - weight) * $0)
+                    report($0)
                 }
                 try? FileManager.default.removeItem(at: video)
                 return animation
@@ -155,6 +217,7 @@ enum MediaTransfer {
                 try? FileManager.default.removeItem(at: dir)
                 try Task.checkCancellation()
                 failure = error
+                if case MediaError.http(429) = error { break }
             }
         }
         throw failure
@@ -167,6 +230,11 @@ enum GIFEncoder {
               CGImageSourceGetType(source) == UTType.gif.identifier as CFString,
               CGImageSourceGetStatus(source) == .statusComplete else { throw MediaError.invalid }
         let count = CGImageSourceGetCount(source)
+        if expected != nil {
+            let properties = CGImageSourceCopyProperties(source, nil) as? [String: Any]
+            let gif = properties?[kCGImagePropertyGIFDictionary as String] as? [String: Any]
+            guard gif?[kCGImagePropertyGIFLoopCount as String] as? Int == 0 else { throw MediaError.invalid }
+        }
         guard count > 1, expected == nil || count == expected,
               CGImageSourceCreateImageAtIndex(source, 0, nil) != nil,
               CGImageSourceCreateImageAtIndex(source, count - 1, nil) != nil else { throw MediaError.invalid }

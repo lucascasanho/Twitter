@@ -53,12 +53,14 @@ enum HLS {
             let maps = lines.filter { $0.hasPrefix("#EXT-X-MAP:") }
             let segments = lines.filter { !$0.hasPrefix("#") && !$0.isEmpty }
             guard maps.count == 1, let path = attribute("URI", in: maps[0]), lines.contains("#EXT-X-ENDLIST"),
+                  lines.last == "#EXT-X-ENDLIST", lines.first(where: { $0.hasPrefix("#EXT-X-MAP:") || !$0.hasPrefix("#") }) == maps.first,
                   !segments.isEmpty, segments.count <= 2000 else { throw MediaError.unsupported }
             return try ([path] + segments).map(resolve)
         }
     }
 
-    static func download(_ url: URL, session: URLSession, to output: URL, loader: MediaLoader, report: @escaping ReportProgress) async throws {
+    static func download(_ url: URL, session: URLSession, to output: URL, loader: MediaLoader,
+                         phase: @escaping @Sendable (TransferStep) -> Void, report: @escaping ReportProgress) async throws {
         func load(_ url: URL) async throws -> Playlist {
             let temp = try await loader(url, session, 1024 * 1024) { _ in }
             defer { try? FileManager.default.removeItem(at: temp) }
@@ -74,20 +76,25 @@ enum HLS {
         var completed = 0
         var remaining = MediaTransfer.maxBytes
         let composition = AVMutableComposition()
+        var expectsAudio = false
         for (index, group) in groups.enumerated() {
             let file = output.deletingLastPathComponent().appendingPathComponent("track-\(index).mp4")
             try Data().write(to: file)
             let handle = try FileHandle(forWritingTo: file)
             do {
-                for part in group {
+                for (position, part) in group.enumerated() {
+                    try Task.checkCancellation()
                     let temp = try await loader(part, session, min(remaining, 32 * 1024 * 1024)) { _ in }
                     defer { try? FileManager.default.removeItem(at: temp) }
                     let data = try Data(contentsOf: temp, options: .mappedIfSafe)
-                    guard !data.isEmpty else { throw MediaError.invalid }
+                    let box = position == 0 ? "moov" : "moof"
+                    guard data.count >= 8, data.range(of: Data(box.utf8)) != nil,
+                          position == 0 || data.range(of: Data("mdat".utf8)) != nil else { throw MediaError.invalid }
+                    guard data.count <= remaining else { throw MediaError.tooLarge }
                     remaining -= Int64(data.count)
                     try handle.write(contentsOf: data)
                     completed += 1
-                    report(0.95 * Double(completed) / Double(total))
+                    report(Double(completed) / Double(total))
                 }
                 try handle.close()
             } catch {
@@ -101,6 +108,7 @@ enum HLS {
                     if groups.count == 1 && type == .audio { continue }
                     throw MediaError.invalid
                 }
+                if type == .audio { expectsAudio = true }
                 guard let dest = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)
                 else { throw MediaError.unsupported }
                 let range = try await source.load(.timeRange)
@@ -109,6 +117,7 @@ enum HLS {
             }
         }
         try Task.checkCancellation()
+        phase(.processing)
         guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
         else { throw MediaError.unsupported }
         if #available(iOS 18, macOS 15, *) {
@@ -116,7 +125,13 @@ enum HLS {
         } else {
             try await exportLegacy(export, to: output)
         }
-        report(1)
+        if expectsAudio {
+            let audio = try await AVURLAsset(url: output).loadTracks(withMediaType: .audio)
+            guard !audio.isEmpty else { throw MediaError.invalid }
+        }
+        for index in groups.indices {
+            try? FileManager.default.removeItem(at: output.deletingLastPathComponent().appendingPathComponent("track-\(index).mp4"))
+        }
     }
 
     // Only cancelExport crosses queues. The exporting task owns all other access.

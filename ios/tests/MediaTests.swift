@@ -12,6 +12,10 @@ struct MediaTests {
         let clip = MediaClip(["gif": true, "urls": [base+"a.m3u8",base+"b.mp4",base+"c.gif","https://evil.example/a.gif"]])!
         precondition(clip.sources.map(\.pathExtension) == ["gif","mp4","m3u8"])
         precondition(clip.videoAlternative?.sources.map(\.pathExtension) == ["mp4","m3u8"])
+        let variants = MediaClip(["gif":false,"urls":[base+"vid/avc1/1280x720/high.mp4",base+"vid/360x640/low.mp4"]])!
+        precondition(variants.sizes == [720,360])
+        precondition(variants.choosing(360).sources.map(\.lastPathComponent) == ["low.mp4"])
+        precondition(variants.choosing(1080).sources == variants.sources)
         let queryGIF = MediaClip(["gif":true,"urls":["https://pbs.twimg.com/media/abc?format=gif&name=orig"]])!
         precondition(queryGIF.videoAlternative == nil)
         precondition(MediaClip.format(queryGIF.sources[0]) == "gif")
@@ -69,6 +73,7 @@ struct MediaTests {
         let loader: MediaLoader = { url, _, _, report in
             let file = dir.appendingPathComponent(UUID().uuidString)
             switch url.lastPathComponent {
+            case "broken.mp4": try Data("html".utf8).write(to: file)
             case "video.mp4": try original.write(to: file)
             case "main.m3u8":
                 try Data("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n1.m4s\n#EXT-X-ENDLIST".utf8).write(to: file)
@@ -85,6 +90,12 @@ struct MediaTests {
             return try await MediaTransfer.run(item, in: dir, loader: loader) { _ in }
         }
         let copy = try await transfer("video.mp4")
+        let exported = dir.appendingPathComponent("delivery.mp4")
+        try FileManager.default.copyItem(at: copy, to: exported)
+        precondition(MediaTransfer.sameFile(copy, exported) == true)
+        try original.prefix(50).write(to: exported)
+        precondition(MediaTransfer.sameFile(copy, exported) == false)
+        do { _ = try await transfer("broken.mp4"); fatalError("Expected rejection") } catch {}
         let fallback = MediaClip(["gif":false,"urls":[base+"missing.mp4",base+"video.mp4"]])!
         let fallbackURL = try await MediaTransfer.run(fallback, in: dir, loader: loader) { _ in }
         let fallbackData = try Data(contentsOf: fallbackURL)
