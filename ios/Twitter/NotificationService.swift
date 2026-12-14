@@ -7,6 +7,10 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     private static let preferencesKey = "notifications.preferences"
     private static let countsKey = "notifications.counts"
     private let center = UNUserNotificationCenter.current()
+    private static let historyKey = "notifications.events.v1"
+    private var history = UserDefaults.standard.data(forKey: NotificationService.historyKey)
+        .flatMap { try? JSONDecoder().decode(InteractionHistory.self, from: $0) } ?? InteractionHistory()
+    private(set) var detailRoute: (account: String, path: String)?
     private var delivery: Task<Void, Never>?
     private var refresh: UnreadRefresh?
 
@@ -14,7 +18,9 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
         didSet {
             guard preferences != oldValue else { return }
             UserDefaults.standard.set(try? JSONEncoder().encode(preferences), forKey: Self.preferencesKey)
-            if !preferences.enabled { state = UnreadState() }
+            if !preferences.enabled { state = UnreadState(); detailRoute = nil; destination = nil }
+            if !preferences.enabled || !preferences.alerts || preferences.details != oldValue.details ||
+               preferences.activity != oldValue.activity || preferences.messages != oldValue.messages { clearEvents() }
             reconcile()
             scheduleRefresh()
         }
@@ -39,7 +45,10 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     var canAsk: Bool { settings?.authorizationStatus == .notDetermined }
     var total: Int { state.total(for: preferences) }
 
+    func clearRoute() { detailRoute = nil }
+
     func openUnread() {
+        detailRoute = nil
         destination = preferences.includes(.activity) && state.counts[.activity, default: 0] > 0 ? .activity : .messages
     }
 
@@ -59,6 +68,14 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         center.delegate = self
+        let profile = UNNotificationAction(identifier: "profile", title: "Abrir perfil", options: [.foreground])
+        let status = UNNotificationAction(identifier: "status", title: "Abrir tweet", options: [.foreground])
+        let chat = UNNotificationAction(identifier: "chat", title: "Abrir conversa", options: [.foreground])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "twitter.profile", actions: [profile], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "twitter.status", actions: [status, profile], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "twitter.chat", actions: [chat, profile], intentIdentifiers: [], options: [])
+        ])
         BGTaskScheduler.shared.register(forTaskWithIdentifier: UnreadRefresh.identifier, using: .main) { [weak self] task in
             MainActor.assumeIsolated {
                 guard let self, let task = task as? BGAppRefreshTask else {
@@ -97,17 +114,63 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
         }
     }
 
-    func receive(_ snapshot: UnreadState) {
+    private func clearEvents() {
+        center.removeDeliveredNotifications(withIdentifiers: history.seen)
+        center.removePendingNotificationRequests(withIdentifiers: history.seen)
+    }
+
+    private func enqueue(_ event: Interaction) {
+        let previous = delivery
+        delivery = Task {
+            await previous?.value
+            let prefs = preferences
+            guard event.account == state.account, prefs.alerts, prefs.includes(event.kind.inbox),
+                  !prefs.details.muted.contains(event.kind) else { return }
+            let content = UNMutableNotificationContent()
+            content.title = event.kind.label + " · @" + event.owner
+            content.body = event.actor
+            let preview = event.kind.inbox == .messages ? prefs.details.privatePreview : prefs.details.preview
+            if preview && !event.excerpt.isEmpty { content.body += "\n" + event.excerpt }
+            content.interruptionLevel = .active
+            content.threadIdentifier = prefs.details.grouped ? Interaction.digest(event.account + event.path) : event.id
+            content.categoryIdentifier = event.kind.inbox == .messages ? "twitter.chat" :
+                (event.kind == .follow || event.kind == .request ? "twitter.profile" : "twitter.status")
+            content.userInfo = ["kind": event.kind.rawValue, "account": event.account, "path": event.path, "profile": event.profile]
+            if prefs.sound { content.sound = .default }
+            if prefs.badge { content.badge = NSNumber(value: state.badge(for: prefs)) }
+            do {
+                try await center.add(UNNotificationRequest(identifier: event.id, content: content, trigger: nil))
+                if state.account != event.account || !preferences.alerts || !preferences.enabled {
+                    center.removeDeliveredNotifications(withIdentifiers: [event.id])
+                }
+            } catch { feedback = "Não foi possível entregar o aviso no iPhone." }
+        }
+    }
+
+    func receive(_ snapshot: UnreadState, events: [[String: Any]] = [], baseline: Bool = false) {
         guard preferences.enabled else { return }
         lastRead = snapshot.counts.isEmpty ? nil : Date()
         let previous = state
         var current = previous
         let increased = current.merge(snapshot, preferences: preferences)
+        if previous.account != current.account || (current.counts.isEmpty && current.account == nil) {
+            clearEvents()
+            if detailRoute?.account != current.account { detailRoute = nil; destination = nil }
+        }
+        if previous != current { state = current }
+        var detailed = Set<Inbox>()
+        for entry in events.prefix(12) {
+            guard let event = Interaction(entry, options: preferences.details), event.account == current.account else { continue }
+            detailed.insert(event.kind.inbox)
+            if history.accept(event, account: current.account, baseline: baseline || previous.account != current.account,
+                              preferences: preferences) { enqueue(event) }
+        }
+        if !events.isEmpty { UserDefaults.standard.set(try? JSONEncoder().encode(history), forKey: Self.historyKey) }
         guard previous != current else { return }
-        state = current
         let decreased = Inbox.allCases.filter { (current.counts[$0] ?? 0) < (previous.counts[$0] ?? 0) }
-        reconcile(increased, clearing: decreased)
-        if current.counts.isEmpty { destination = nil }
+        let generic = preferences.details.fallback ? increased.filter { !detailed.contains($0) } : []
+        reconcile(generic, clearing: decreased)
+        if current.counts.isEmpty && current.account == nil { destination = nil }
         if previous.counts.isEmpty || current.counts.isEmpty { scheduleRefresh() }
     }
 
@@ -216,13 +279,33 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
             }
             return
         }
+        if id.hasPrefix("twitter.event.") {
+            let info = response.notification.request.content.userInfo
+            let action = response.actionIdentifier
+            guard [UNNotificationDefaultActionIdentifier, "profile", "status", "chat"].contains(action),
+                  let type = info["kind"] as? String, let kind = Interaction.Kind(rawValue: type),
+                  let account = info["account"] as? String,
+                  let path = info[action == "profile" ? "profile" : "path"] as? String,
+                  Interaction.valid(path, kind: action == "profile" ? .follow : kind) else {
+                completionHandler()
+                return
+            }
+            Task { @MainActor in
+                if preferences.includes(kind.inbox), state.account == account {
+                    detailRoute = (account, path)
+                    destination = kind.inbox
+                }
+                completionHandler()
+            }
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let inbox = Inbox.allCases.first(where: { $0.identifier == id }) else {
             completionHandler()
             return
         }
         Task { @MainActor in
-            if preferences.includes(inbox) { destination = inbox }
+            if preferences.includes(inbox) { detailRoute = nil; destination = inbox }
             completionHandler()
         }
     }

@@ -26,7 +26,7 @@ struct NotificationSettings: View {
                     }
                 }
             } footer: {
-                Text("O Twitter usa os contadores do site. Os avisos mostram apenas quantidades, sem nomes nem conteúdo de mensagens.")
+                Text("Os avisos podem incluir nome, @ e conta quando o site mostrar uma interação identificável. Configure as prévias da tela bloqueada nos Ajustes do iPhone.")
             }
 
             if service.preferences.enabled {
@@ -51,6 +51,23 @@ struct NotificationSettings: View {
                     Toggle("Mensagens", isOn: $service.preferences.messages)
                 }
 
+                Section("Interações identificadas") {
+                    ForEach(Interaction.Kind.allCases, id: \.rawValue) { kind in
+                        Toggle(kind.label, isOn: Binding(
+                            get: { !service.preferences.details.muted.contains(kind) },
+                            set: { enabled in
+                                if enabled { service.preferences.details.muted.remove(kind) }
+                                else { service.preferences.details.muted.insert(kind) }
+                            }
+                        )).disabled(!service.preferences.includes(kind.inbox))
+                    }
+                }
+                Section("Privacidade e agrupamento") {
+                    Toggle("Prévia de tweets", isOn: $service.preferences.details.preview)
+                    Toggle("Prévia de mensagens privadas", isOn: $service.preferences.details.privatePreview)
+                    Toggle("Agrupar por conteúdo", isOn: $service.preferences.details.grouped)
+                    Toggle("Avisar também ao receber só contagens", isOn: $service.preferences.details.fallback)
+                }
                 Section {
                     Toggle("Número no ícone", isOn: $service.preferences.badge)
                     Toggle("Alertas do iPhone", isOn: $service.preferences.alerts)
@@ -62,7 +79,7 @@ struct NotificationSettings: View {
                         Text(status).font(.footnote).accessibilityAddTraits(.updatesFrequently)
                     }
                 } footer: {
-                    Text("O primeiro acesso sincroniza o número. Você recebe alertas quando a contagem aumenta.")
+                    Text("A primeira leitura é silenciosa. Quando o site fornece apenas contagens, o app atualiza o ícone.")
                 }
 
                 Section {

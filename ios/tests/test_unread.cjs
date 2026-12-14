@@ -51,6 +51,31 @@ module.exports = async function testUnread() {
     assert.deepEqual(read(),{logout:true});
     await delay(300);
     assert.equal(seen.length,2);
-    console.log('Unread DOM fixtures passed');
+    w.history.pushState({},'', '/notifications');
+    w.document.body.innerHTML='<main></main><nav><a href="/me" data-testid="AppTabBar_Profile_Link">Me</a><a href="/notifications">2</a></nav>';
+    const main=w.document.querySelector('main');
+    const card=(type,link,extra='')=>'<div data-testid="notification" data-event-id="17" data-unread="true"><a href="/actor">Nome</a>'+type+'<a href="'+link+'">Abrir</a><div data-testid="tweetText">Trecho</div><div data-testid="messageText">Privada</div>'+extra+'</div>';
+    const cases=[
+      ['follow','começou a seguir você','/actor'],['request','requested to follow you','/actor'],
+      ['reply','respondeu ao seu tweet','/me/status/1'], ['mention','mentioned you','/me/status/2'],
+      ['like','curtiu seu tweet','/me/status/3'],['retweet','retweetou seu tweet','/me/status/4'],
+      ['quote','citou seu tweet','/me/status/5'],['tweet','new post from','/actor/status/6'],
+      ['reaction','reacted to your message','/messages/42-1'],['message','enviou uma mensagem','/i/chat/5']
+    ];
+    main.innerHTML=cases.map(([,label,target])=>card(label,target)).join('')+
+      card('curtiu seu tweet','/me/status/7','<span data-testid="adLabel">Ad</span>')+
+      card('replied to you','https://example.org/other/status/2')+card('sugestão de conta','/actor');
+    const events=()=>JSON.parse(JSON.stringify(w.classicUnread.events('me')));
+    assert.deepEqual(events().map(e=>e.type),cases.map(([type])=>type));
+    assert(events().every(e=>!e.excerpt));
+    w.classicUnread.watch(true,true,false);
+    assert.equal(events()[2].excerpt,'Trecho');
+    assert.equal(events().at(-1).excerpt,'');
+    w.classicUnread.watch(true,true,true);
+    assert.equal(events().at(-1).excerpt,'Privada');
+    await delay(1950);
+    assert.equal(JSON.parse(seen.at(-1)).baseline,true);
+    w.classicUnread.watch(false);
+    console.log('Unread DOM: badges, 10 event types, baseline, exclusions and previews passed');
   } finally { w.close(); }
 };

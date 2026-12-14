@@ -31,6 +31,7 @@ struct TwitterWebView: UIViewRepresentable {
         contentController.add(context.coordinator, contentWorld: .defaultClient, name: "review")
         contentController.addScriptMessageHandler(reading, contentWorld: .defaultClient, name: "reading")
         context.coordinator.observing = observeUnread
+        context.coordinator.detailOptions = notifications.preferences.details
         context.coordinator.installScripts(on: contentController, options: optionsScript)
 
         let configuration = WKWebViewConfiguration()
@@ -89,9 +90,11 @@ struct TwitterWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         let reset = context.coordinator.activationID != activationID
-        let observationChanged = context.coordinator.observing != observeUnread
+        let observationChanged = context.coordinator.observing != observeUnread ||
+            context.coordinator.detailOptions != notifications.preferences.details
         let changed = context.coordinator.options != optionsScript || observationChanged
         context.coordinator.observing = observeUnread
+        context.coordinator.detailOptions = notifications.preferences.details
         context.coordinator.activationID = activationID
         context.coordinator.options = optionsScript
         if context.coordinator.diagnosticID != diagnosticID {
@@ -126,6 +129,10 @@ struct TwitterWebView: UIViewRepresentable {
         let preload = PreloadPolicy()
         private let notifications: NotificationService
         var observing = false
+        var detailOptions = DetailOptions()
+        private var watchScript: String {
+            UnreadScript.source + "\nwindow.classicUnread?.watch(true,\(detailOptions.preview),\(detailOptions.privatePreview));"
+        }
         private var opening = false
         private let downloads: DownloadModel
         private let review: ReviewModel
@@ -144,19 +151,53 @@ struct TwitterWebView: UIViewRepresentable {
             controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
             if observing {
-                controller.addUserScript(WKUserScript(source: UnreadScript.source + "\nwindow.classicUnread?.watch(true);",
+                controller.addUserScript(WKUserScript(source: watchScript,
                                                        injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
             }
         }
 
         func watch(in webView: WKWebView) {
-            let source = observing ? UnreadScript.source + "\nwindow.classicUnread?.watch(true);" : "window.classicUnread?.watch(false);"
+            let source = observing ? watchScript : "window.classicUnread?.watch(false);"
             webView.evaluateJavaScript(source, in: nil, in: .defaultClient, completionHandler: nil)
         }
 
         func open(_ inbox: Inbox, in view: WKWebView) {
             guard !opening else { return }
             opening = true
+            if let route = notifications.detailRoute {
+                if view.url == nil { view.load(URLRequest(url: URL(string: "https://x.com/home")!)) }
+                Task { @MainActor in
+                    defer { notifications.clearRoute(); finishOpening(inbox) }
+                    for _ in 0..<16 {
+                        guard notifications.detailRoute?.account == route.account,
+                              notifications.detailRoute?.path == route.path, notifications.preferences.enabled else { return }
+                        if let url = view.url, url.scheme == "https", hosts.contains(url.host ?? ""), !view.isLoading {
+                            let check = """
+                            (() => {
+                              if (document.querySelector('[role=dialog],[contenteditable=true]:focus,textarea:focus,input:focus')) return '!';
+                              return document.documentElement.dataset.classicViewer || '';
+                            })()
+                            """
+                            let user: String = await withCheckedContinuation { continuation in
+                                view.evaluateJavaScript(check, in: nil, in: .defaultClient) {
+                                    continuation.resume(returning: (try? $0.get() as? String) ?? "")
+                                }
+                            }
+                            if !user.isEmpty {
+                                guard view.url == url, Interaction.digest(user) == route.account,
+                                      notifications.state.account == route.account,
+                                      let target = URL(string: "https://x.com" + route.path) else { return }
+                                view.evaluateJavaScript("window.classicReading?.save()", in: nil, in: .defaultClient) { _ in
+                                    if view.url == url { view.load(URLRequest(url: target)) }
+                                }
+                                return
+                            }
+                        }
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                    }
+                }
+                return
+            }
             if view.url == nil {
                 view.load(URLRequest(url: inbox.url))
                 DispatchQueue.main.async { self.finishOpening(inbox) }
@@ -227,7 +268,7 @@ struct TwitterWebView: UIViewRepresentable {
             if message.name == "unread" {
                 guard observing, origin.port == 0 || origin.port == 443,
                       let snapshot = UnreadState(snapshot: body) else { return }
-                notifications.receive(snapshot)
+                notifications.receive(snapshot, events: body["events"] as? [[String: Any]] ?? [], baseline: body["baseline"] as? Bool == true)
                 return
             }
             if message.name == "review", let webView, let ready = body["ready"] as? Bool {
