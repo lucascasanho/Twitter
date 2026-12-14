@@ -6,7 +6,7 @@ enum HeaderScript {
   if (location.protocol!=='https:' || location.port || !['twitter.com','x.com','www.twitter.com','www.x.com'].includes(location.hostname) || window.classicHeader) return;
   const root=document.documentElement;
   const logo='[data-testid="AppTabBar_Logo_Link"],header a[href="/home"]:is([aria-label="X"],[aria-label="Twitter"]),[data-testid="TopNavBar"] a[aria-label="X"]';
-  const account='header [data-testid^="UserAvatar-Container-"],[data-testid="AppTabBar_AccountSwitcher_Button"],[data-testid="TopNavBar"] [data-testid="UserAvatar-Container"]';
+  const account='header [data-testid="AppTabBar_Profile_Link"],header [data-testid^="UserAvatar-Container-"],[data-testid="AppTabBar_AccountSwitcher_Button"],[data-testid="TopNavBar"] [data-testid="UserAvatar-Container"]';
   const spaces='[data-testid="liveBar"],[data-testid="SpacesBar"],[data-testid="spacebar"],[data-testid="audioSpaceBar"],[data-testid="LivePipeline"],[data-testid="livePipeline"],[data-testid="fleetline"]';
   const css=document.createElement('style');
   css.textContent='[data-classic-head]{translate:0 var(--classic-shift,0px)!important;will-change:translate}'+
@@ -16,7 +16,7 @@ enum HeaderScript {
   bird.id='classic-bird';
   bird.setAttribute('viewBox','0 0 248 204');
   bird.setAttribute('aria-hidden','true');
-  bird.style.cssText='position:fixed;pointer-events:none;z-index:20;left:50%;width:30px;height:25px;transform:translate(-50%,-50%)';
+  bird.style.cssText='position:fixed;pointer-events:none;z-index:20;left:50%;width:24px;height:19.742px;background:transparent;transform:translate(-50%,-50%)';
   const shape=document.createElementNS(bird.namespaceURI,'path');
   shape.setAttribute('fill','#1D9BF0');
   shape.setAttribute('d','M221.95 51.29c.15 2.17.15 4.34.15 6.53 0 66.73-50.8 143.69-143.69 143.69v-.04C50.97 201.51 24.1 193.65 1 178.83c3.99.48 8 .72 12.02.73 22.74.02 44.83-7.61 62.72-21.66-21.61-.41-40.56-14.5-47.18-35.07 7.57 1.46 15.37 1.16 22.8-.87C27.8 117.2 10.85 96.5 10.85 72.46v-.64c7.02 3.91 14.88 6.08 22.92 6.32C11.58 63.31 4.74 33.79 18.14 10.71c25.64 31.55 63.47 50.73 104.08 52.76-4.07-17.54 1.49-35.92 14.61-48.25 20.34-19.12 52.33-18.14 71.45 2.19 11.31-2.23 22.15-6.38 32.07-12.26-3.77 11.69-11.66 21.62-22.2 27.93 10.01-1.18 19.79-3.86 29-7.95-6.78 10.16-15.32 19.01-25.2 26.16z');
@@ -41,9 +41,9 @@ enum HeaderScript {
     const enabled=home() && innerWidth<900;
     const tabs=enabled && [...document.querySelectorAll('[role="tablist"]')].find(x=>
       !x.closest(ignored) && [...x.querySelectorAll('[role="tab"]')].some(t=>/^(following|seguindo)\b/i.test((t.getAttribute('aria-label')||t.textContent).trim())));
-    const brand=enabled && root.hasAttribute('data-classic-brand');
+    const brand=enabled && root.hasAttribute('data-classic-brand') && !document.querySelector('[role="dialog"],[aria-modal="true"]');
     const visible=x=>!x.closest(ignored) && x.offsetHeight>0 && x.offsetHeight<innerHeight*.48;
-    const original=brand && [...document.querySelectorAll(logo)].find(visible);
+    const original=enabled && root.hasAttribute('data-classic-brand') && [...document.querySelectorAll(logo)].find(visible);
     const profile=brand && [...document.querySelectorAll(account)].find(visible);
     const next=enabled ? [...new Set([tabs,original,profile,...document.querySelectorAll(spaces+',header[role="banner"],[data-testid="TopNavBar"]')]
       .filter(Boolean).map(outer).filter(Boolean))] : [];
@@ -60,8 +60,9 @@ enum HeaderScript {
       height=Math.max(height,el.offsetHeight+y);
     }
     if(height) offset=fraction*height;
-    center=original || profile || (brand && document.querySelector('header [data-testid="TopNavBar"],header[role="banner"]'));
+    center=brand && (profile || original || document.querySelector('[data-testid="TopNavBar"],header[role="banner"]'));
     if (!center && brand && tabs && outer(tabs) && tabs.offsetTop>=36) center=tabs;
+    if(!enabled) { fraction=offset=0; manualUntil=0; }
     if (!center) bird.remove();
     else if(!bird.isConnected) document.body?.append(bird);
     last=Math.max(0,scrollY);
@@ -75,7 +76,9 @@ enum HeaderScript {
     }
     if(center && bird.isConnected) {
       const box=center.getBoundingClientRect();
-      const y=center.matches('[role=tablist]') ? box.top-center.offsetTop/2 : box.top+Math.min(56,box.height)/2;
+      const shell=center.closest('header,[data-testid="TopNavBar"]')?.getBoundingClientRect();
+      const y=center.matches('[role=tablist]') ? box.top-center.offsetTop/2 :
+        shell && shell.height>0 && shell.height<=64 ? shell.top+shell.height/2 : box.top+Math.min(56,box.height)/2;
       bird.style.top=y+'px';
       bird.style.visibility=y<0 || y>innerHeight*.4 || (height && move>=height) ? 'hidden' : 'visible';
     }

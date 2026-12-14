@@ -45,7 +45,7 @@ const script=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       await page.waitForTimeout(350);
     }
     await setup();
-    assert.equal(await page.evaluate(()=>document.querySelector('#classic-bird').getBoundingClientRect().left+15),195);
+    assert.equal(await page.evaluate(()=>document.querySelector('#classic-bird').getBoundingClientRect().left+12),195);
     assert.equal(await page.evaluate(()=>classicBatch.extract().tweets.length),50);
     const pos=()=>page.evaluate(()=>document.querySelector('#r40').getBoundingClientRect().top);
     const settle=()=>page.waitForTimeout(550);
