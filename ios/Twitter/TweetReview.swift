@@ -27,7 +27,7 @@ final class ReviewModel: ObservableObject {
         applying = true
         let requestID = id
         webView.callAsyncJavaScript("return await window.classicReview?.apply(id,value)",
-            arguments: ["id": id, "value": text], in: nil, contentWorld: .defaultClient) { [weak self] result in
+            arguments: ["id": id, "value": text], in: nil, in: .defaultClient) { [weak self] result in
             guard let self, self.id == requestID else { return }
             self.applying = false
             if (try? result.get() as? Bool) == true {
@@ -40,7 +40,7 @@ final class ReviewModel: ObservableObject {
 
     func clear() {
         webView?.callAsyncJavaScript("window.classicReview?.cancel(id)", arguments: ["id": id],
-                                     in: nil, contentWorld: .defaultClient, completionHandler: nil)
+                                     in: nil, in: .defaultClient, completionHandler: nil)
         id = ""
         original = ""
         text = ""
@@ -100,7 +100,9 @@ struct TweetReview: View {
                         Menu {
                             ForEach(item.choices, id: \.self) { choice in
                                 Button(choice) {
-                                    model.text = (model.text as NSString).replacingCharacters(in: item.id, with: choice)
+                                    let draft = model.text as NSString
+                                    guard NSMaxRange(item.id) <= draft.length, draft.substring(with: item.id) == item.word else { return }
+                                    model.text = draft.replacingCharacters(in: item.id, with: choice)
                                 }
                             }
                         } label: {
@@ -253,7 +255,7 @@ private struct GrokReview: View {
         await new Promise(r=>setTimeout(r,200));
         return read().trim()===request.trim();
         """#
-        web.callAsyncJavaScript(script, arguments: ["request": request], in: nil, contentWorld: .defaultClient) { result in
+        web.callAsyncJavaScript(script, arguments: ["request": request], in: nil, in: .defaultClient) { result in
             hint = (try? result.get() as? Bool) == true
                 ? "Confira e envie no Grok. Depois selecione o texto da resposta e toque em Usar seleção."
                 : "Não encontrei um campo vazio. Você pode copiar o pedido e colá-lo no Grok."
