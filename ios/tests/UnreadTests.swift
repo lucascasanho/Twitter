@@ -48,6 +48,11 @@ enum UnreadTests {
         precondition(!Interaction.valid("/me/status/12?redirect=evil", kind: .like))
         precondition(!Interaction.valid("/messages/1", kind: .mention))
         precondition(Interaction.valid("/test/status/124", kind: .retweet))
+        var disabled = InteractionHistory()
+        precondition(!disabled.accept(first, account: first.account, baseline: false, preferences: preferences))
+        preferences = NotificationPreferences()
+        preferences.enabled = true
+        precondition(!disabled.accept(first, account: first.account, baseline: false, preferences: preferences))
         var history = InteractionHistory()
         precondition(!history.accept(first, account: "wrong", baseline: false, preferences: preferences))
         precondition(history.accept(first, account: first.account, baseline: false, preferences: preferences))
