@@ -92,7 +92,7 @@ struct DownloadView: View {
                         ProgressView(value: progress) { Text(progress, format: .percent.precision(.fractionLength(0))) }
                     } else { ProgressView() }
                     Button("Cancelar", role: .cancel) { model.cancel() }
-                } else if let url = model.result {
+                } else if model.result != nil {
                     Group {
                         Button { model.save() } label: { Label("Salvar no Fotos", systemImage: "photo") }
                         Button { export = true } label: { Label("Salvar em Arquivos", systemImage: "folder") }

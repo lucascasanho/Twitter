@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Validate asset catalog and XcodeGen settings
         run: python3 -m unittest discover -s ios/tests -v
@@ -76,7 +76,7 @@ jobs:
           ditto -c -k --keepParent "$RUNNER_TEMP/twitter-package/Payload" dist/Twitter-unsigned.ipa
           unzip -tq dist/Twitter-unsigned.ipa
           /usr/libexec/PlistBuddy -c "Print UIDeviceFamily:0" "$APP/Info.plist" | grep -Fx 1
-          lipo -verify_arch arm64 "$APP/Twitter"
+          lipo "$APP/Twitter" -verify_arch arm64
           shasum -a 256 dist/Twitter-unsigned.ipa > dist/Twitter-unsigned.ipa.sha256
 
       - name: Upload unsigned IPA
