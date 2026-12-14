@@ -5,19 +5,23 @@ on:
     branches:
       - development
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS build image
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15, macos-15-intel]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-build-development
+  group: ios-build-development-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   release-build:
-    # Use the Intel pool while the hosted ARM runners are capacity constrained.
-    # Xcode still builds and validates arm64 for the physical iPhone.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
