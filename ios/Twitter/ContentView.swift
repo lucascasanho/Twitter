@@ -178,6 +178,10 @@ struct ContentView: View {
             NavigationStack {
                 Form {
                     Section {
+                        Button {
+                            showingSettings = false
+                            QuickRoute.shared.open(.write)
+                        } label: { Label("Novo Tweet", systemImage: "square.and.pencil") }
                         NavigationLink {
                             NotificationSettings(service: notifications)
                         } label: {

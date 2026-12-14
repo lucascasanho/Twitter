@@ -1,0 +1,168 @@
+import SwiftUI
+import PhotosUI
+import CoreTransferable
+import UniformTypeIdentifiers
+
+struct QuickComposer: View {
+    let entry: QuickEntry
+    let close: () -> Void
+    @State private var draft: TweetDraft
+    @State private var previous: (before: String, after: String)?
+    @State private var saving = false
+    @State private var importing = false
+    @State private var confirming = false
+    @State private var discard = false
+    @State private var picking = false
+    @State private var pickingItem: PhotosPickerItem?
+    @State private var status = ""
+    @State private var started = false
+    @State private var processing = false
+    @FocusState private var focused: Bool
+    @StateObject private var review = ReviewModel()
+
+    init(entry: QuickEntry, close: @escaping () -> Void) {
+        self.entry = entry
+        self.close = close
+        _draft = State(initialValue: TweetDraft(text: entry.text))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    Image("TwitterBird").resizable().scaledToFit().frame(width: 32, height: 32)
+                    TextEditor(text: $draft.text)
+                        .font(.title3).focused($focused).accessibilityLabel("Texto do tweet")
+                        .frame(minHeight: 112)
+                }
+                if draft.data != nil {
+                    HStack {
+                        Label(draft.mime ?? "Anexo", systemImage: "paperclip")
+                        Spacer()
+                        Button("Remover") { draft.data = nil; draft.mime = nil }
+                    }
+                }
+                if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                HStack {
+                    Button { picking = true } label: { Image(systemName: "photo.on.rectangle") }
+                        .accessibilityLabel("Adicionar mídia").disabled(processing || draft.data != nil)
+                    Button { startReview() } label: { Label("Grok", systemImage: "pencil") }
+                        .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let previous, draft.text == previous.after {
+                        Button("Desfazer") { draft.text = previous.before; self.previous = nil }
+                    }
+                    Spacer()
+                    Text("\(draft.text.count)").monospacedDigit().foregroundStyle(.secondary)
+                }.buttonStyle(.bordered)
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        Button("Salvar rascunho") { saving = true }.disabled(draft.empty || !draft.valid || processing)
+                        Button("Abrir") { importing = true }.disabled(!draft.empty || processing)
+                        PasteButton(payloadType: TweetDraft.self) { values in
+                            if draft.empty, let item = values.first, item.valid { draft = item }
+                        }.disabled(!draft.empty || processing)
+                    }.buttonStyle(.bordered)
+                }
+                Text("O X valida o limite e confirma o envio. Para arquivos maiores que 8 MB ou câmera, use a mídia no site. Salve rascunhos privados em No Meu iPhone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("Novo Tweet").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { if draft.empty { close() } else { discard = true } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Continuar") { focused = false; confirming = true }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .disabled(processing || !draft.valid)
+                }
+            }
+            .confirmationDialog("Descartar rascunho?", isPresented: $discard, titleVisibility: .visible) {
+                Button("Descartar", role: .destructive, action: close)
+                Button("Manter", role: .cancel) {}
+            }
+            .sheet(isPresented: $review.presented, onDismiss: review.clear) { TweetReview(model: review) }
+            .fullScreenCover(isPresented: $confirming) {
+                OfficialComposer(draft: draft) { sent in
+                    confirming = false
+                    if sent { draft = TweetDraft(); previous = nil; status = "Tweet enviado." }
+                    else { status = "Antes de tentar novamente, verifique se o tweet foi publicado." }
+                }
+            }
+            .fileExporter(isPresented: $saving, document: draft, contentType: .twitterDraft, defaultFilename: "Novo Tweet") {
+                if case .success = $0 { status = "Rascunho salvo em Arquivos." }
+                else { status = "Não foi possível salvar. O texto foi mantido." }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.twitterDraft]) { result in
+                guard let url = try? result.get() else { return }
+                processing = true
+                Task {
+                    defer { processing = false }
+                    let item = await Task.detached { () -> TweetDraft? in
+                        let access = url.startAccessingSecurityScopedResource()
+                        defer { if access { url.stopAccessingSecurityScopedResource() } }
+                        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                              size <= 12 * 1024 * 1024 else { return nil }
+                        return try? TweetDraft.read(Data(contentsOf: url))
+                    }.value
+                    if draft.empty, let item { draft = item } else { status = "Não foi possível abrir sem substituir o rascunho." }
+                }
+            }
+            .photosPicker(isPresented: $picking, selection: $pickingItem, matching: .any(of: [.images, .videos]))
+            .task(id: pickingItem) {
+                guard let item = pickingItem else { return }
+                processing = true
+                defer { processing = false }
+                do {
+                    let attachment = try await item.loadTransferable(type: BoundedMedia.self)
+                    guard !Task.isCancelled, let attachment else { throw CocoaError(.fileReadUnknown) }
+                    let old = draft
+                    draft.data = attachment.data
+                    draft.mime = attachment.mime
+                    if !draft.valid { draft = old; throw CocoaError(.fileReadCorruptFile) }
+                    status = ""
+                } catch { status = "Mídia incompatível ou maior que 8 MB. Adicione pelo X ao continuar." }
+                pickingItem = nil
+            }
+            .task {
+                guard !started else { return }
+                started = true
+                switch entry.action {
+                case .resume where draft.empty: importing = true
+                case .media: picking = true
+                case .save where !draft.empty && draft.valid: saving = true
+                case .review, .shorten:
+                    if !draft.text.isEmpty { startReview() } else { focused = true }
+                default: focused = true
+                }
+            }
+        }.interactiveDismissDisabled()
+    }
+
+    private func startReview() {
+        focused = false
+        review.beginNative(draft.text) { old, suggestion in
+            guard old == draft.text else { return false }
+            draft.text = suggestion
+            previous = (old, suggestion)
+            return true
+        }
+    }
+}
+
+private struct BoundedMedia: Transferable {
+    let data: Data
+    let mime: String
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { try load($0.file) }
+        FileRepresentation(importedContentType: .movie) { try load($0.file) }
+    }
+    static func load(_ url: URL) throws -> BoundedMedia {
+        let info = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+        guard let size = info.fileSize, size <= TweetDraft.maximum,
+              let mime = info.contentType?.preferredMIMEType else { throw CocoaError(.fileReadTooLarge) }
+        return BoundedMedia(data: try Data(contentsOf: url), mime: mime)
+    }
+}
