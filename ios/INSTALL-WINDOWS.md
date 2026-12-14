@@ -12,6 +12,18 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.7.0 · build 11
+
+1. Guarde o IPA anterior. Escolha o pacote completo para testar extensões. Confira os três executáveis e os hashes com `python ios/verify_ipa.py caminho-do-artefato.zip SHA256-DO-ZIP`. Use o digest do artefato no GitHub. Os arquivos de saída ficam em dist. O script também cria um IPA básico local, sem PlugIns, antes de assinar.
+2. Mantenha o identificador do app. Cada extensão precisa de assinatura e perfil próprios válidos para a equipe, com sufixos .widget e .share. O [Sideloadly](https://sideloadly.io/) oferece remoção de extensões. Confira que nenhuma foi removida ao testar o pacote completo. Se não puder assinar ou instalar as três partes, use a variante basic. Ela mantém o editor e os Atalhos no executável principal. Não altere main nem publique o IPA de marca.
+3. Uma [Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/) tem limites de registros e de validade. Conte até três identificadores para o pacote completo. Não há App Groups, Keychain Sharing ou certificados no projeto. O app precisa estar instalado e aberto ao menos uma vez para verificar sessão e disponibilidade. Conceda somente permissões solicitadas pelo fluxo que você escolheu.
+4. Após desbloquear, teste **Novo Tweet** na galeria de widgets pequena e média, a opção circular na tela bloqueada e o controle no iOS 18 ou posterior. No app Atalhos, use **Abrir compositor rápido**, **Continuar rascunho** ou **Preparar tweet para publicação**. Passe texto, URL convertida para texto ou resultado de Ditar Texto. Escolha uma ação. Para o botão de ação, associe o atalho nos Ajustes de um iPhone compatível. Teste a Siri. Alternativa de URL para abrir o editor sem conteúdo em um atalho: `espeluncatwitter://compose/write`.
+5. No Safari e em Fotos, teste **Compartilhar → Twitter**. Confira a prévia, edite e use Copiar para Novo Tweet ou Salvar rascunho em Arquivos. A opção Colar do editor usa o formato do app. A transferência substitui a área de transferência local e expira em cinco minutos. O arquivo .tweetdraft só é removido por quem o salvou. Não inclua informações privadas em widgets ou frases de Siri.
+6. Experimente uma foto, GIF, vídeo e link em separado. Confira conta, texto, anexos e limite no site. Valide sessão expirada, falha de rede e retorno sem repetir o envio. Não teste envio com conteúdo real sem intenção de publicá-lo. Em caso de dúvida, confira o perfil antes de tentar outra vez.
+7. Compare perfis frios e já abertos, retorno com gesto, imagens em rede lenta, modo de pouca energia, memória e bateria em Instruments. Repita o roteiro 0.6.0. No tema claro e escuro teste Gerar imagem, Revisar, Encurtar, comparação, desfazer, respostas, threads, anexos e cancelamento. Use texto não sensível nas consultas ao Grok.
+
+Para voltar à 0.6.0, reverta em development os commits posteriores à base f9dc42b desta entrega, do mais recente ao mais antigo. Use build superior para redistribuição. O arquivo de rascunho exportado não será aberto pela versão antiga.
+
 ### Versão 0.6.0 · build 10
 
 Guarde o IPA assinado anterior e instale a atualização com a mesma identidade. Valide estes cenários em um iPhone com sessão própria.

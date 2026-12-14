@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.7.0 · build 11
+
+- Prévia curta de perfil, pré-carregamento seletivo de miniaturas, redução de varreduras após mudanças de métricas, expiração de leitura e prévia do cache após identificar a conta.
+- Menu do Grok em ferramentas reconhecidas, revisão e encurtamento explícitos, comparação Unicode com percentual local, aplicação condicionada e desfazer.
+- Editor rápido nativo com ditado do teclado, mídia, rascunhos portáteis e confirmação pelo site. App Intents, App Shortcuts, links, widgets, controle e extensão de compartilhamento. Nenhum servidor ou credencial compartilhada.
+- Ferramenta de validação do IPA completo e criação de uma variante sem extensões.
+
 ## 0.6.0 · build 10
 
 - Seleção de Seguindo e Recente, aviso de ordem incerta e atualização incremental pelos controles da home.

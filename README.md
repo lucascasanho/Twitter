@@ -3,6 +3,16 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.7.0 · build 11
+
+**Novo Tweet** abre o editor rápido pelo widget, Atalhos, controle do sistema ou Configurações. Digite, dite pelo teclado ou escolha um anexo. **Continuar** abre o compositor oficial. Confira a conta, toque em **Inserir** e confirme no site. A publicação é sempre manual. Links e atalhos nunca enviam tweets sozinhos.
+
+**Grok** abre o menu de imagem e texto quando o controle da barra é reconhecido. A barra de revisão continua disponível. As opções Revisar e Encurtar compartilham o texto original com o chat de texto do Grok somente após um toque explícito. Confira as alterações, aplique ou mantenha o original. A revisão do iPhone funciona localmente.
+
+**Compartilhar** permite preparar texto, link ou uma mídia em outro app. Copie o rascunho localmente e use **Colar** em Novo Tweet, ou salve um arquivo e escolha **Abrir**. Arquivos exportados contêm dados privados em formato legível. Escolha No Meu iPhone para evitar sincronização com a nuvem.
+
+Veja [arquitetura e limites](ios/README.md#versão-070) e [assinatura, Atalhos e validação física](ios/INSTALL-WINDOWS.md#versão-070--build-11). Existe uma variante básica para assinadores que removem ou recusam extensões.
+
 ## Versão 0.6.0 · build 10
 
 Na página inicial, o app procura **Seguindo → Recente** ao abrir, voltar do segundo plano ou puxar para atualizar. É possível trocar de aba manualmente. Se o site não confirmar a ordem ou mantiver Popular, aparece um aviso. O gesto na home agora procura a atualização incremental oferecida pelo site e preserva a página. Quando não houver esse controle, o app avisa.
