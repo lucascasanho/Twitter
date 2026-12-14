@@ -16,7 +16,7 @@ final class DownloadModel: ObservableObject {
         guard !presented else { return }
         self.clips = clips
         if clips.isEmpty {
-            message = "O player ainda não forneceu um arquivo compatível. Dê play, aguarde alguns segundos e toque na seta novamente. Se necessário, abra o tweet e atualize a página. Lives e mídia protegida não são compatíveis."
+            message = "O player ainda não forneceu um arquivo compatível. Abra o tweet, dê play, aguarde alguns segundos e toque na seta novamente. Lives e mídia protegida não são compatíveis."
         }
         presented = true
     }

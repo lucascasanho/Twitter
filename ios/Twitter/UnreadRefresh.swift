@@ -25,6 +25,7 @@ final class UnreadRefresh: NSObject, WKNavigationDelegate {
             forMainFrameOnly: true, in: .defaultClient))
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         self.view = view
+        view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
         view.navigationDelegate = self
         view.load(URLRequest(url: URL(string: "https://x.com/home")!, timeoutInterval: 15))
         worker = Task {

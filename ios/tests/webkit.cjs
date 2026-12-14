@@ -30,7 +30,7 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
       ]}});
       return route.abort();
     });
-    await page.addInitScript({content:script('TimelineScript')});
+    await page.addInitScript({content:script('PlaybackScript')+'\n'+script('TimelineScript')});
     await page.goto('https://x.com/home');
     const lengths = await page.evaluate(async()=>{
       window.messages = [];

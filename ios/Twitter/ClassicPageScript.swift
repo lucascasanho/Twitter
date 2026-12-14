@@ -196,6 +196,7 @@ enum ClassicPageScript {
   }
   function configureVideos() {
     document.querySelectorAll('video').forEach(video => {
+      window.classicPlayback?.protect(video);
       if (video.closest('[data-classic-ad-hidden]') && !video.paused) video.pause();
       if (video.hasAttribute('autoplay')) video.removeAttribute('autoplay');
       if (!video.hasAttribute('playsinline')) video.setAttribute('playsinline','');

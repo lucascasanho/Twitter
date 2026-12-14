@@ -2,6 +2,8 @@
 
 ## 0.5.0 · build 8
 
+- Bloqueio de vídeo e áudio no início antes da primeira reprodução, com exceção dos GIFs silenciosos. A sessão de áudio permite que a música de outros apps continue.
+
 - Botão de revisão do compositor, ortografia em português e acesso ao Grok da conta sem envio automático.
 - Número de avisos no app e no ícone, indicadores de permissão do iPhone, teste de dez segundos e leitura alternativa dos indicadores da página inicial.
 - Download em players que carregam depois do toque, associação de recursos por identificador da mídia, alternativa em MP4 para animações e mensagens de erro mais específicas. Redirecionamentos são aceitos somente dentro dos dois hosts HTTPS de mídia já permitidos.

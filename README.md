@@ -5,9 +5,11 @@ Cliente pessoal independente para iPhone, com identidade visual clássica do Twi
 
 ## Versão 0.5.0
 
+**Áudio.** Na página inicial, inclusive em Seguindo, vídeos comuns e áudio ficam bloqueados. GIFs reconhecidos podem animar sem som. Use **Abrir tweet** para assistir a um vídeo com um toque fora do feed. A sessão de áudio ambiente do iOS permite misturar a reprodução com outros apps e respeita o modo silencioso. A verificação de notificações em segundo plano suspende toda a mídia.
+
 **Revisar tweet.** Toque em **✦ Revisar** no compositor. Escolha uma correção do dicionário em português do iOS ou uma tarefa de revisão no Grok. **Inserir pedido** preenche o campo vazio do Grok na página oficial. Confira e envie manualmente, selecione a resposta e use **Usar seleção**. Também é possível copiar e colar. **Aplicar** verifica o rascunho antes de alterá-lo. O aplicativo não publica automaticamente. O acesso e os limites do Grok dependem da conta. O texto inserido no site fica sujeito às regras do serviço.
 
-**Vídeos e GIFs.** A seta aparece também nos players reconhecidos antes de haver um link disponível. Toque para procurar a mídia do tweet. Se o link faltar, dê play e tente de novo. O app verifica variantes compatíveis e permite salvar animações como GIF ou MP4 quando disponíveis. Lives, DRM, mídia privada de mensagens, players externos e vídeos sem arquivo compatível podem não ser salvos. Respeite os direitos de uso.
+**Vídeos e GIFs.** A seta aparece também nos players reconhecidos antes de haver um link disponível. Toque para procurar a mídia do tweet. Se o link faltar, abra o tweet, dê play e tente de novo. O app verifica variantes compatíveis e permite salvar animações como GIF ou MP4 quando disponíveis. Lives, DRM, mídia privada de mensagens, players externos e vídeos sem arquivo compatível podem não ser salvos. Respeite os direitos de uso.
 
 **Notificações.** A tela de preferências mostra permissões da Tela Bloqueada, Central de Notificações, banners, som e ícone, além da última sincronização. Há um contador dentro do app separado do número no ícone. O teste local agora aguarda dez segundos e exibe o resultado da consulta à fila do iOS. Um pedido aceito pelo sistema não comprova que apareceu na tela. O iOS pode atrasar ou silenciar a entrega. A assinatura gratuita e a ausência de um provedor de eventos do X impedem oferecer push remoto nesta versão.
 

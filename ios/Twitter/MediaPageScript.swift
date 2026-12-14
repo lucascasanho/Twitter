@@ -84,7 +84,8 @@ enum MediaPageScript {
     if (overlay) b.style.cssText+='position:absolute;right:8px;top:8px;z-index:99;pointer-events:auto;background:#101010cc;color:white;border-radius:22px;min-height:40px;min-width:40px;line-height:16px;';
     else b.setAttribute('role','menuitem');
     b.setAttribute('aria-label',label);
-    if (overlay) b.textContent='↓';
+    if (overlay && id === 'media') b.textContent='↓';
+    if (id === 'openVideo') b.style.cssText+='left:8px;top:auto;bottom:8px;right:auto;font-size:13px;';
     b.addEventListener('pointerdown',e=>e.stopPropagation());
     actions.set(b,action);
     b.addEventListener('click',e=>{
@@ -133,9 +134,13 @@ enum MediaPageScript {
     const clips = clipsFor(root,el);
     if (clips.length) { e.preventDefault(); send(clips); }
   },true);
-  window.__classicMedia = {refresh(){
+  window.__classicMedia = {
+  isGIF(el) {
+    return !!el.parentElement && !!resolve(el,targetRoot(el),false)?.gif;
+  },
+  refresh(){
     if (blocked()) {
-      document.querySelectorAll('[data-classic-action="media"],[data-classic-action="download"]').forEach(b=>b.remove());
+      document.querySelectorAll('[data-classic-action="media"],[data-classic-action="download"],[data-classic-action="openVideo"]').forEach(b=>b.remove());
       return;
     }
     const label = pt() ? '↓ Baixar mídia' : '↓ Download media';
@@ -159,11 +164,19 @@ enum MediaPageScript {
     for (const host of document.querySelectorAll(player)) {
       if (!host.querySelector(media+','+player)) hosts.add(host);
     }
-    document.querySelectorAll('[data-classic-action="media"]').forEach(b=>{
+    document.querySelectorAll('[data-classic-action="media"],[data-classic-action="openVideo"]').forEach(b=>{
       if (!hosts.has(b.parentElement) || b.parentElement.closest(ignore)) b.remove();
     });
     for (const host of hosts) {
-      if (!host.closest(ignore)) button(host,'media',label,()=>request(host),true);
+      if (host.closest(ignore)) continue;
+      button(host,'media',label,()=>request(host),true);
+      const video = host.querySelector('video');
+      const root = targetRoot(host);
+      const anchor = root?.querySelector('a[href*="/status/"] time')?.closest('a');
+      if (video && window.classicPlayback?.home() && !window.classicPlayback.gif(video) &&
+          anchor?.origin === location.origin && /\/status\/\d+/.test(anchor.pathname)) {
+        button(host,'openVideo',pt() ? 'Abrir tweet' : 'Open tweet',()=>anchor.click(),true);
+      } else host.querySelector(':scope > [data-classic-action="openVideo"]')?.remove();
     }
   }};
 })();
