@@ -11,6 +11,7 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     @Published var sent = false
     @Published var failed = false
     weak var view: WKWebView?
+    let review = ReviewModel()
     private let url = URL(string: "https://x.com/compose/post")!
 
     func open() {
@@ -52,6 +53,10 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        review.bind(webView, ready: false)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !attempted else { return }
         if webView.url?.path.contains("login") == true || webView.url?.path.hasPrefix("/i/flow") == true {
@@ -79,7 +84,12 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         let origin = message.frameInfo.securityOrigin
         guard message.webView === view, message.frameInfo.isMainFrame, origin.host == "x.com",
               origin.protocol == "https", origin.port == 0 || origin.port == 443,
-              let state = (message.body as? [String: String])?["state"], !sent else { return }
+              view?.url?.host == origin.host, !sent else { return }
+        if message.name == "review", let body = message.body as? [String: Any], let view {
+            review.receive(body, from: view)
+            return
+        }
+        guard let state = (message.body as? [String: String])?["state"] else { return }
         switch state {
         case "sending": attempted = true; hint = "Aguardando confirmação do X…"
         case "sent" where attempted: sent = true; hint = "Tweet enviado. O X confirmou a publicação."
@@ -99,6 +109,9 @@ private struct PublishPage: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = .all
         let controller = config.userContentController
         controller.add(session, contentWorld: .defaultClient, name: "publish")
+        controller.add(session, contentWorld: .defaultClient, name: "review")
+        controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: HeaderScript.source, injectionTime: .atDocumentStart,
                                                forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: PublishScript.source, injectionTime: .atDocumentStart,
@@ -120,6 +133,7 @@ private struct PublishPage: UIViewRepresentable {
         let web = page.web
         web.stopLoading()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "publish", contentWorld: .defaultClient)
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "review", contentWorld: .defaultClient)
         web.navigationDelegate = nil
     }
 }
@@ -134,6 +148,7 @@ struct OfficialComposer: View {
         NavigationStack {
             PublishPage(session: session)
                 .ignoresSafeArea(.keyboard, edges: .bottom)
+                .modifier(ReviewControls(review: session.review, blocked: session.attempted))
                 .safeAreaInset(edge: .top) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(session.hint).font(.footnote)

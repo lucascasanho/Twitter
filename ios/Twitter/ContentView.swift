@@ -101,26 +101,7 @@ struct ContentView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if review.ready && !isLoading && loadError == nil {
-                HStack {
-                Button { review.capture() } label: {
-                    Label("Revisar com Grok", systemImage: "pencil")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 44)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
-                }
-                .accessibilityHint("Abre a revisão sem enviar o texto")
-                if review.canUndo {
-                    Button("Desfazer") { review.undo() }
-                }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .background(.bar)
-            }
-        }
+        .modifier(ReviewControls(review: review, blocked: isLoading || loadError != nil))
         .task {
             await notifications.updatePermission()
             if !offeredNotifications && !notifications.preferences.enabled && notifications.canAsk {
@@ -143,17 +124,6 @@ struct ContentView: View {
         } message: {
             Text("Receba avisos na Tela Bloqueada, na Central de Notificações e no ícone. Em segundo plano, o app usa dados para verificar o site quando o iOS permitir.")
         }
-        .sheet(isPresented: $review.presented, onDismiss: review.clear) {
-            TweetReview(model: review)
-        }
-        .confirmationDialog("Grok", isPresented: $review.menu) {
-            Button("Gerar imagem") { review.image() }
-            Button("Melhore seu tweet com o Grok") { review.capture() }.disabled(!review.ready)
-            Button("Cancelar", role: .cancel) {}
-        }
-        .alert("Compositor", isPresented: $review.showNotice) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(review.notice) }
         .sheet(isPresented: $downloads.presented, onDismiss: downloads.closeOffer) {
             DownloadView(model: downloads)
         }

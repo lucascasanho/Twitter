@@ -271,9 +271,8 @@ struct TwitterWebView: UIViewRepresentable {
                 notifications.receive(snapshot, events: body["events"] as? [[String: Any]] ?? [], baseline: body["baseline"] as? Bool == true)
                 return
             }
-            if message.name == "review", let webView, let ready = body["ready"] as? Bool {
-                review.bind(webView, ready: ready)
-                if body["menu"] as? Bool == true { review.menu = true }
+            if message.name == "review", let webView, origin.port == 0 || origin.port == 443 {
+                review.receive(body, from: webView)
                 return
             }
             guard !settings.wrappedValue, !downloads.presented, !review.presented else { return }
