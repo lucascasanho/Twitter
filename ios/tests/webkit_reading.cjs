@@ -40,7 +40,7 @@ const script=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
         window.range=(max,n)=>Array.from({length:n},(_,i)=>row(max-i)).join('');
         feed.innerHTML=range(50,50);
       });
-      await page.addScriptTag({content:script('TimelineScript')+'\n'+script('ClassicPageScript')+'\n'+script('HeaderScript')+'\n'+script('BatchScript')+'\n'+script('ReadingScript')});
+      await page.addScriptTag({content:script('IndicatorScript')+'\n'+script('TimelineScript')+'\n'+script('ClassicPageScript')+'\n'+script('HeaderScript')+'\n'+script('BatchScript')+'\n'+script('ReadingScript')});
       await page.waitForFunction(()=>document.querySelector('#r50').dataset.classicId==='50');
       await page.waitForTimeout(350);
     }

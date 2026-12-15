@@ -57,7 +57,7 @@ enum ReadingScript {
       if (message) add(message,()=>{message=''; render();});
       if (active() && !loading) {
         if (lost) add('Voltar para onde parei',resume);
-        if (gap && !control(true)) add('Carregar tweets intermediários',()=>advance(true,true));
+        if (gap && !gapControl()) add('Carregar tweets intermediários',()=>advance(true,true));
         if (unread.size) add(unread.size===1 ? '1 novo tweet' :
           unread.size+' novos tweets',openUnread);
       }
@@ -207,28 +207,34 @@ enum ReadingScript {
     }
   }
   function openUnread() {
+    const before=anchor && document.querySelector('[data-classic-id="'+anchor.id+'"]')?.getBoundingClientRect().top;
+    trace('indicator',{anchor:anchor?.id,before,unread:unread.size,pending:held?.tweets?.length||0});
     if(held) consume(held);
     unread.clear();
     render();
+    if(window.classicDevelopment) requestAnimationFrame(()=>trace('dismissed',{anchor:anchor?.id,before,
+      after:anchor && document.querySelector('[data-classic-id="'+anchor.id+'"]')?.getBoundingClientRect().top}));
   }
-  function control(intermediate) {
-    const match=intermediate ?
-      /^(?:show more (?:tweets|posts)|mostrar mais (?:tweets|posts|publicações)|carregar tweets intermediários)$/i :
-      /^(?:(?:show|mostrar|ver) \d+\+? (?:tweets?|posts?|publicações)|show (?:\d+\+? )?new (?:tweets|posts)|(?:mostrar|ver) (?:\d+\+? )?(?:novos (?:tweets|posts)|novas publicações)|load new (?:tweets|posts))$/i;
+  if(window.classicIndicator) window.classicIndicator.tap=type=>{
+    trace('site-action-blocked',{type});
+    openUnread();
+    if(!flight) { nextAttempt=Math.min(nextAttempt||Infinity,Date.now()+1000);scheduleBatch(); }
+  };
+  function gapControl() {
+    const match=/^(?:show more (?:tweets|posts)|mostrar mais (?:tweets|posts|publicações)|carregar tweets intermediários)$/i;
     return [...document.querySelectorAll('main :is(button,[role="button"]),[data-testid="primaryColumn"] :is(button,[role="button"])')]
       .find(el=>!el.closest('article,nav,form,[hidden],[role="dialog"],[aria-hidden=true],[data-classic-ad-hidden],[data-testid="sidebarColumn"]') &&
         !el.matches(':disabled,[aria-disabled=true]') && (el.hasAttribute("data-classic-live-count") || el.getBoundingClientRect().height>0) &&
         match.test((el.getAttribute('aria-label') || el.textContent).trim().replace(/\s+/g,' ')));
   }
-  // Consume only the site's new-posts button. The site's gap button remains a real user action.
+  // The gap control remains a real user action.
   document.addEventListener('click',e=>{
     if(!active() || blocked() || !(e.target instanceof Element)) return;
     const target=e.target.closest('button,[role="button"]');
     if(!target || target.closest('#classic-reading,article,nav,form')) return;
-    if(target===control(false)) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      openUnread();
-    } else if(target===control(true) && (!navigator.onLine || Date.now()<Number(root.dataset.classicRetry||0))) {
+    const label=(target.getAttribute('aria-label') || target.textContent).trim();
+    if(e.isTrusted && /^(ir para o topo|voltar ao topo|scroll to top|back to top)$/i.test(label)) scrollIntent(e);
+    if(target===gapControl() && (!navigator.onLine || Date.now()<Number(root.dataset.classicRetry||0))) {
       e.preventDefault(); e.stopImmediatePropagation();
     }
   },true);
@@ -340,16 +346,17 @@ enum ReadingScript {
     }
     const state=[root.dataset.classicFeed||'outside',!!root.dataset.classicAccount,!!bridge].join('/');
     if(state!==lastState){trace('feed',{state});lastState=state;}
-    const original=active() && window.classicBatch && control(false);
+    const notices=active() && window.classicIndicator ? window.classicIndicator.notices() : [];
+    const original=notices.length>0;
     if(original && !signalSeen) {
       nextAttempt=Math.min(nextAttempt||Infinity,Date.now()+1000);
       trace('site-indicator');
     }
     signalSeen=!!original;
     for(const old of document.querySelectorAll('[data-classic-live-count]')) {
-      if(old!==original) old.removeAttribute('data-classic-live-count');
+      if(!notices.includes(old) || (!unread.size && !window.classicIndicator.dismissed(old))) old.removeAttribute('data-classic-live-count');
     }
-    if(original) original.setAttribute('data-classic-live-count','');
+    if(unread.size) for(const el of notices) el.setAttribute('data-classic-live-count','');
     if (!active()) {
       cancelPoll();
       clearTimeout(holdTimer);
@@ -385,6 +392,9 @@ enum ReadingScript {
     if ((e.target instanceof Node && bar.contains(e.target)) || !active() || blocked()) return;
     userUntil=Date.now()+350;
   }
+  window.addEventListener('click',e=>{
+    if(e.isTrusted && e.target.closest?.('[data-testid="AppTabBar_Home_Link"],nav a[href="/home"]')) scrollIntent(e);
+  },true);
   for (const name of ['touchmove','wheel','keydown']) window.addEventListener(name,scrollIntent,{passive:true});
   window.addEventListener('scroll',()=>{
     if (adjusting || !active() || blocked() || loading) return;

@@ -12,7 +12,7 @@ from pathlib import Path
 IOS = Path(__file__).resolve().parents[1]
 
 
-MODULES = ["TimelineRuntime", "HomeReader", "HeaderScript", "TimelineScript", "PlaybackScript",
+MODULES = ["TimelineRuntime", "IndicatorScript", "HomeReader", "HeaderScript", "TimelineScript", "PlaybackScript",
            "MediaPageScript", "ClassicPageScript", "BatchScript", "ReadingScript", "NavigationScript"]
 
 

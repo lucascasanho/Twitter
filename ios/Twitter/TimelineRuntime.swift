@@ -6,6 +6,8 @@ enum TimelineRuntime {
         let start = PlaybackScript.source + "\n" + TimelineScript.source + "\nwindow.__classicTimeline?.update(\(options));"
         let end = MediaPageScript.source + "\n" + ClassicPageScript.source
             + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
+        controller.addUserScript(WKUserScript(source: IndicatorScript.source, injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: HeaderScript.source, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))

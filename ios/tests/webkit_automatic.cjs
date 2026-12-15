@@ -40,7 +40,7 @@ const payload=entries=>({data:{home:{home_timeline_urt:{instructions:[{entries}]
       if(url.pathname==='/fixture/HomeLatestTimeline'){ requested++;return route.fulfill({json:data}); }
       return route.abort();
     });
-    await page.addInitScript({content:src('HeaderScript')+'\n'+src('TimelineScript')});
+    await page.addInitScript({content:(revision?'':src('IndicatorScript'))+'\n'+src('HeaderScript')+'\n'+src('TimelineScript')});
     await page.goto(origin+'/home');
     await page.exposeFunction('sampleHome',()=>{sampleCount++;return false;});
     await page.evaluate(()=>{
