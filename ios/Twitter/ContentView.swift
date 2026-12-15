@@ -3,6 +3,7 @@ import WebKit
 
 struct ContentView: View {
     @ObservedObject var notifications: NotificationService
+    @ObservedObject var review: ReviewModel
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("filterPromoted") private var filterPromoted = true
     @AppStorage("filterRecommendations") private var filterRecommendations = true
@@ -17,7 +18,6 @@ struct ContentView: View {
     @State private var refreshID = UUID()
     @StateObject private var downloads = DownloadModel()
     @StateObject private var reading = ReadingStore()
-    @StateObject private var review = ReviewModel()
     @AppStorage("offeredNotificationsV2") private var offeredNotifications = false
     @State private var offeringNotifications = false
     @State private var showingSettings = false

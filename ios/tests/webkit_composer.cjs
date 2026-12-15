@@ -25,6 +25,7 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
         window.attachment=document.querySelector('[data-testid=attachments]');
       });
       await page.addScriptTag({content:source('ComposerScript')});
+      assert(await page.evaluate(()=>classicReview.resumeEditor()));
       await page.locator('#grok').tap();
       assert.equal(await page.evaluate(()=>calls.at(-1).ready),false);
       const field=page.locator('[data-testid=tweetTextarea_1]');
@@ -83,6 +84,12 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       assert.equal(await page.locator('[role=textbox]').innerText(),rich.original);
       assert.equal(await field.inputValue(),original);
       assert(await page.evaluate(()=>attachment.isConnected && posts===0));
+      await page.evaluate(()=>{
+        document.querySelector('[role=dialog]').remove();
+        document.querySelector('[data-testid=tweetTextarea_0]').value='';
+        history.pushState({},'','/home');
+      });
+      assert.equal(await page.evaluate(()=>classicReview.resumeEditor()),false);
       assert.deepEqual(requests,['https://x.com/compose/post']);
       assert.deepEqual(errors,[]);
       await page.close();

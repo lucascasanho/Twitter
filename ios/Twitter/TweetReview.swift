@@ -21,6 +21,17 @@ final class ReviewModel: ObservableObject {
     @Published var source = ""
     private var capturing = false
 
+    // The web composer owns its existing attachments and publishing context.
+    // Ask only whether it can resume, without transferring the draft to Swift.
+    func resumeEditor(_ completion: @escaping (Bool) -> Void) -> Bool {
+        guard let view = webView, view.window != nil else { return false }
+        view.evaluateJavaScript("window.classicReview?.resumeEditor() === true", in: nil, in: .defaultClient) {
+            [weak self, weak view] result in
+            completion(view != nil && self?.webView === view && (try? result.get() as? Bool) == true)
+        }
+        return true
+    }
+
     func bind(_ view: WKWebView, ready: Bool, integrated: Bool = false) {
         self.integrated = integrated
         if webView !== view || !ready { canUndo = false }

@@ -97,7 +97,14 @@ enum ComposerScript {
     imageEditor=field;
     window.webkit.messageHandlers.review.postMessage({menu:true,integrated:true,ready:!!text(field).trim()});
   },true);
-  window.classicReview = {take() {
+  window.classicReview = {resumeEditor() {
+    const el=editor();
+    if(!el || (!el.closest('[role=dialog],[aria-modal=true]') &&
+       !/^\/compose\/(?:post|tweet)\/?$/.test(location.pathname) &&
+       document.activeElement!==el && !text(el).trim())) return false;
+    el.focus({preventScroll:true});
+    return true;
+  }, take() {
     const el = editor();
     if (!el) return null;
     const original = text(el);

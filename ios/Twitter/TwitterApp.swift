@@ -34,6 +34,7 @@ struct TwitterApp: App {
 private struct LaunchView: View {
     @ObservedObject var notifications: NotificationService
     @ObservedObject private var route = QuickRoute.shared
+    @StateObject private var review = ReviewModel()
     @State private var initialized = false
     @State private var completed = false
     @Environment(\.scenePhase) private var phase
@@ -45,7 +46,7 @@ private struct LaunchView: View {
     var body: some View {
         ZStack {
             if initialized {
-                ContentView(notifications: notifications)
+                ContentView(notifications: notifications, review: review)
             } else {
                 Color(uiColor: .systemBackground).ignoresSafeArea()
                 VStack(spacing: 18) {
@@ -56,7 +57,7 @@ private struct LaunchView: View {
                     }
                 }
             }
-            ComposerHost(entry: route.entry, active: phase == .active) { entry, sent in
+            ComposerHost(entry: route.entry, active: phase == .active, review: review) { entry, sent in
                 guard route.entry?.id == entry.id else { return }
                 completed = sent && !initialized && entry.origin == .widget
                 route.finish(entry.id)
@@ -79,6 +80,7 @@ private struct LaunchView: View {
 private struct ComposerHost: UIViewControllerRepresentable {
     let entry: QuickEntry?
     let active: Bool
+    let review: ReviewModel
     let finish: (QuickEntry, Bool) -> Void
 
     func makeUIViewController(context: Context) -> Presenter { Presenter() }
@@ -90,6 +92,7 @@ private struct ComposerHost: UIViewControllerRepresentable {
     final class Presenter: UIViewController {
         var request: ComposerHost?
         private var showing: UUID?
+        private var checked: UUID?
         private var waiting = false
 
         override func viewDidLoad() {
@@ -117,6 +120,17 @@ private struct ComposerHost: UIViewControllerRepresentable {
                 waiting = false
             }
             guard top.viewIfLoaded?.window === window else { return }
+            if entry.origin == .widget, checked != entry.id {
+                checked = entry.id
+                waiting = true
+                if request.review.resumeEditor({ [weak self] resumed in
+                    guard let self else { return }
+                    self.waiting = false
+                    if resumed { self.request?.finish(entry, false) }
+                    else { self.presentIfReady() }
+                }) { return }
+                waiting = false
+            }
             showing = entry.id
             let editor = QuickComposer(entry: entry) { [weak self, weak top] sent in
                 guard let self, self.showing == entry.id else { return }
