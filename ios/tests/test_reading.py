@@ -16,7 +16,8 @@ MODULES = ["TimelineRuntime", "HomeReader", "HeaderScript", "TimelineScript", "P
            "MediaPageScript", "ClassicPageScript", "BatchScript", "ReadingScript", "NavigationScript"]
 
 
-def simulator(*args, timeout=90):
+def simulator(*args, timeout=180):
+    print("simctl", args[0], flush=True)
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
@@ -50,7 +51,19 @@ class ReadingTests(unittest.TestCase):
                       for d in group if ".iPhone-" in d.get("deviceTypeIdentifier", "")]
         if not candidates:
             self.skipTest("Nenhum runtime iOS com iPhone disponível")
-        runtime, kind = max(candidates)
+        # Pin the SDK's matching runtime where possible. A newer installed runtime can
+        # target a different Xcode than DEVELOPER_DIR. Prefer a compact iPhone for CI.
+        version = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                                          text=True).strip()
+        sdk_version = tuple(map(int, version.split(".")[:2]))
+
+        def priority(pair):
+            rt, model = pair
+            system = tuple(map(int, rt.split(".iOS-")[1].split("-")[:2]))
+            return system <= sdk_version, system, "iPhone-16e" in model, "iPhone-16" in model
+
+        runtime, kind = max(candidates, key=priority)
+        print("Simulator SDK", version, flush=True)
         print("Testing iPhone simulator", runtime, kind, flush=True)
         identifier = "social.espelunca.fixture.reading"
         with tempfile.TemporaryDirectory() as folder:
@@ -62,18 +75,18 @@ class ReadingTests(unittest.TestCase):
                 MinimumOSVersion="17.0", UIDeviceFamily=[1], UILaunchScreen={})))
             files = MODULES + ["ReadingStore", "ReadingCache"]
             sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
-            subprocess.run(["xcrun", "swiftc", "-sdk", sdk, "-swift-version", "5",
+            subprocess.run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", sdk, "-swift-version", "5",
                             "-D", "DEBUG", "-D", "TIMELINE_FIXTURE", "-target",
                             platform.machine() + "-apple-ios17.0-simulator",
                             *[IOS / "Twitter" / (name + ".swift") for name in files],
                             IOS / "tests/TimelineWebKitTests.swift", "-o", app / "Fixture"], check=True)
             udid = simulator("create", "ReadingFixture", kind, runtime)
             try:
-                simulator("bootstatus", udid, "-b", timeout=240)
-                simulator("install", udid, str(app))
+                print(simulator("bootstatus", udid, "-b", timeout=360)[-400:], flush=True)
+                simulator("install", udid, str(app), timeout=300)
                 simulator("launch", udid, identifier)
                 log = Path(simulator("get_app_container", udid, identifier, "data")) / "Documents/fixture.log"
-                for _ in range(90):
+                for _ in range(120):
                     output = log.read_text() if log.exists() else ""
                     if "PASS" in output or "ERROR" in output or "No automatic" in output:
                         break

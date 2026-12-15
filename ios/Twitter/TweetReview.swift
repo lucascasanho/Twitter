@@ -472,6 +472,12 @@ private struct GrokPage: UIViewRepresentable {
     let view: WKWebView
     func makeUIView(context: Context) -> WKWebView {
         view.allowsBackForwardNavigationGestures = true
+        // Only acts on Twitter-hosted pages reached through official redirects.
+        let scripts = view.configuration.userContentController
+        if !scripts.userScripts.contains(where: { $0.source == HeaderScript.source }) {
+            scripts.addUserScript(WKUserScript(source: HeaderScript.source, injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: true, in: .defaultClient))
+        }
         view.load(URLRequest(url: URL(string: "https://grok.com/")!))
         return view
     }

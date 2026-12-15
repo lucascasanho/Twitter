@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import struct
 import subprocess
+import textwrap
 import zipfile
 
 APP = "Payload/Twitter.app/"
@@ -33,16 +34,18 @@ def audit_sources(package, executable):
     # Match each complete JS program, including whitespace. Swift can pool or inline literals.
     root = Path(__file__).resolve().parent / "Twitter"
     require(b"TwitterBird" in package.read(APP + "Assets.car"), "Missing TwitterBird catalog entry")
-    for name in ["HeaderScript", "TimelineScript", "ClassicPageScript", "ReadingScript", "BatchScript",
-                 "MediaPageScript", "NavigationScript", "PlaybackScript", "UnreadScript", "ComposerScript"]:
-        source = (root / (name + ".swift")).read_text(encoding="utf8").split('#"""')[1].split('"""#')[0].strip()
-        require(source.encode("utf-8") in executable, "Mismatch in " + name)
+    scripts = sorted(root.glob("*Script.swift"))
+    require(len(scripts) >= 12, "Missing script sources")
+    for file in scripts:
+        literal = file.read_text(encoding="utf8").split('#"""')[1].split('"""#')[0]
+        source = textwrap.dedent(literal).strip()
+        require(source.encode("utf-8") in executable, "Mismatch in " + file.stem)
     for symbol in [b"HomeReader", b"ReadingStore", b"window.__classicTimeline?.batch()", b"#1DA1F2"]:
         require(symbol in executable, "Missing " + symbol.decode())
     for stale in [b"window.runSampler", b"pair.latest.click()", b"trigger.click()", "Seguindo · ordem".encode(),
                   b"container.replaceChildren(...sorted.map", b"width:30px;height:25px;background:transparent"]:
         require(stale not in executable, "Obsolete implementation in app")
-    print("Verified 10 embedded scripts, home reader, isolated bridge and bird asset")
+    print(f"Verified {len(scripts)} embedded scripts, home reader, isolated bridge and bird asset")
 
 
 def check(data, extensions):
