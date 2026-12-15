@@ -42,12 +42,19 @@ final class WidgetRouteUITests: XCTestCase {
             XCTAssertTrue((field.value as? String)?.hasSuffix("fim") == true)
             XCTAssertEqual(app.textViews.matching(identifier: "QuickTweetEditor").count, 1)
         }
+        // XCUISystem was the last actor. Restore the foreground application
+        // as the destination for direct UI interaction without relaunching it.
+        app.activate()
         let cancel = app.buttons["QuickTweetCancel"]
         XCTAssertTrue(hittable(cancel, name: "cancel"))
+        print("Widget UI cancel frame=\(cancel.frame) editor=\(app.textViews["QuickTweetEditor"].frame)")
         cancel.tap()
         let keep = app.buttons["QuickTweetKeep"]
         let visible = app.staticTexts["Descartar rascunho?"].waitForExistence(timeout: 20)
-        print("Widget UI prompt=\(visible) keep=\(keep.exists) cancelEnabled=\(cancel.isEnabled) keyboard=\(app.keyboards.count)")
+        print("Widget UI prompt=\(visible) keep=\(keep.exists) cancel=\(cancel.exists) keyboard=\(app.keyboards.count)")
+        if !visible {
+            print("Widget UI controls \(app.buttons.allElementsBoundByIndex.prefix(15).map(\.identifier))")
+        }
         XCTAssertTrue(visible)
         XCTAssertTrue(hittable(app.buttons["QuickTweetDiscard"], name: "discard"))
         XCTAssertTrue(hittable(keep, name: "keep"))

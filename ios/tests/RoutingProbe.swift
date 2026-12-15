@@ -7,6 +7,7 @@ enum RoutingProbe {
     static var running = false
     static var requests = 0
     static var homeLoaded = false
+    static var cancelled = false
 
     static func start() {
         if running { return }
@@ -29,6 +30,7 @@ enum RoutingProbe {
                 let request = QuickRoute.shared.entry
                 let active = UIApplication.shared.applicationState == .active
                 var line = "pid=\(ProcessInfo.processInfo.processIdentifier) windows=\(windows.count) requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
+                if cancelled { line += " cancelAction=true" }
                 if let view = editors.first, let entry = request, let range = view.selectedTextRange {
                     if draftID == nil { draftID = entry.id }
                     let caret = view.caretRect(for: range.end)

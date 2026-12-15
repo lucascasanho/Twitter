@@ -30,7 +30,9 @@ struct QuickComposer: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            if discard { discardPrompt }
+            else { editorActions }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     Image("TwitterBird").resizable().scaledToFit().frame(width: 32, height: 32)
@@ -62,42 +64,24 @@ struct QuickComposer: View {
                     }
                 }.buttonStyle(.bordered)
                 if !focused && !discard {
-                Divider()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        Button("Salvar rascunho") { saving = true }.disabled(draft.empty || !draft.valid || processing)
-                        Button("Abrir") { importing = true }.disabled(!draft.empty || processing)
-                        PasteButton(payloadType: TweetDraft.self) { values in
-                            if draft.empty, let item = values.first, item.valid { draft = item }
-                        }.disabled(!draft.empty || processing)
-                    }.buttonStyle(.bordered)
-                }
-                Text("O X valida o limite e confirma o envio. Para arquivos maiores que 8 MB ou câmera, use a mídia no site. Salve rascunhos privados em No Meu iPhone.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    Divider()
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            Button("Salvar rascunho") { saving = true }.disabled(draft.empty || !draft.valid || processing)
+                            Button("Abrir") { importing = true }.disabled(!draft.empty || processing)
+                            PasteButton(payloadType: TweetDraft.self) { values in
+                                if draft.empty, let item = values.first, item.valid { draft = item }
+                            }.disabled(!draft.empty || processing)
+                        }.buttonStyle(.bordered)
+                    }
+                    Text("O X valida o limite e confirma o envio. Para arquivos maiores que 8 MB ou câmera, use a mídia no site. Salve rascunhos privados em No Meu iPhone.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
             .disabled(discard)
             .accessibilityHidden(discard)
-            .safeAreaInset(edge: .top, spacing: 0) { discardPrompt }
-            .navigationTitle("Novo Tweet").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") {
-                        if draft.empty { close(false) }
-                        else { focused = false; discard = true }
-                    }
-                    .accessibilityIdentifier("QuickTweetCancel")
-                    .disabled(discard || processing)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Continuar") { confirmed = false; focused = false; confirming = true }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                        .accessibilityIdentifier("QuickTweetContinue")
-                        .disabled(discard || processing || !draft.valid)
-                }
-            }
             .sheet(isPresented: $review.presented, onDismiss: { review.clear(); focused = true }) { TweetReview(model: review) }
             .alert("Rascunho mantido", isPresented: $route.occupied) {
                 Button("OK", role: .cancel) {}
@@ -173,24 +157,49 @@ struct QuickComposer: View {
         .interactiveDismissDisabled()
     }
 
-    @ViewBuilder private var discardPrompt: some View {
-        if discard {
-            VStack(spacing: 12) {
-                Text("Descartar rascunho?").font(.headline)
-                HStack(spacing: 16) {
-                    Button("Manter") { discard = false; focused = true }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("QuickTweetKeep")
-                    Button("Descartar", role: .destructive) { close(false) }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("QuickTweetDiscard")
-                }
+    private var editorActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                #if targetEnvironment(simulator) && ROUTING_TESTS
+                RoutingProbe.cancelled = true
+                #endif
+                if draft.empty { close(false) }
+                else { focused = false; discard = true }
+            } label: {
+                Text("Cancelar").frame(minHeight: 44).contentShape(Rectangle())
             }
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(.bar)
-            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("QuickTweetCancel")
+            .disabled(processing)
+            Spacer(minLength: 0)
+            Text("Novo Tweet").font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button("Continuar") { confirmed = false; focused = false; confirming = true }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .accessibilityIdentifier("QuickTweetContinue")
+                .disabled(processing || !draft.valid)
         }
+        .padding(.horizontal)
+        .padding(.vertical, 4)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var discardPrompt: some View {
+        VStack(spacing: 12) {
+            Text("Descartar rascunho?").font(.headline)
+            HStack(spacing: 16) {
+                Button("Manter") { discard = false; focused = true }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("QuickTweetKeep")
+                Button("Descartar", role: .destructive) { close(false) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("QuickTweetDiscard")
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
     }
 
     private func startReview() {
