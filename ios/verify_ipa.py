@@ -35,17 +35,30 @@ def audit_sources(package, executable):
     root = Path(__file__).resolve().parent / "Twitter"
     require(b"TwitterBird" in package.read(APP + "Assets.car"), "Missing TwitterBird catalog entry")
     scripts = sorted(root.glob("*Script.swift"))
-    require(len(scripts) >= 12, "Missing script sources")
+    require(len(scripts) >= 13 and any(f.stem == "IndicatorScript" for f in scripts), "Missing script sources")
     for file in scripts:
         literal = file.read_text(encoding="utf8").split('#"""')[1].split('"""#')[0]
         source = textwrap.dedent(literal).strip()
         require(source.encode("utf-8") in executable, "Mismatch in " + file.stem)
-    for symbol in [b"HomeReader", b"ReadingStore", b"window.__classicTimeline?.batch()", b"#1DA1F2"]:
+    for symbol in [b"HomeReader", b"ReadingStore", b"window.__classicTimeline?.batch()", b"#1DA1F2",
+                   b"QuickRoute", b"QuickComposer", b"QuickTweetEditor", b"KeyboardPage", b"ReviewModel",
+                   b"PublishSession", b"OpenTweetControl"]:
         require(symbol in executable, "Missing " + symbol.decode())
-    for stale in [b"window.runSampler", b"pair.latest.click()", b"trigger.click()", "Seguindo · ordem".encode(),
+    for stale in [b"RoutingProbe", b"FixtureApplication", b"window.classicDevelopment=true",
+                  b"window.runSampler", b"pair.latest.click()", b"trigger.click()", "Seguindo · ordem".encode(),
                   b"container.replaceChildren(...sorted.map", b"width:30px;height:25px;background:transparent"]:
         require(stale not in executable, "Obsolete implementation in app")
-    print(f"Verified {len(scripts)} embedded scripts, home reader, isolated bridge and bird asset")
+    print(f"Verified {len(scripts)} embedded scripts, routing, keyboard, composer, reader and bird asset")
+
+
+def audit_intents(package, base, widget):
+    metadata = package.read(base + "Metadata.appintents/extract.actionsdata")
+    names = ["OpenTweetControl"] if widget else [
+        "OpenTweetControl", "NewTweetIntent", "PrepareTweetIntent", "ContinueTweetIntent"
+    ]
+    for name in names:
+        require(name.encode() in metadata, "Missing App Intent " + name)
+    print("App Intents", ", ".join(names))
 
 
 def check(data, extensions):
@@ -71,16 +84,37 @@ def check(data, extensions):
             else:
                 require(bool(info.get("NSPhotoLibraryAddUsageDescription")), "Photos add permission")
                 require("espeluncatwitter" in info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], "URL scheme")
+                require(info["UIApplicationSceneManifest"]["UIApplicationSupportsMultipleScenes"] is False,
+                        "Single scene manifest")
+                audit_intents(package, base, False)
             blob = package.read(base + info["CFBundleExecutable"])
             if not point:
                 audit_sources(package, blob)
+            elif point == "com.apple.widgetkit-extension":
+                audit_intents(package, base, True)
+                for value in [b"espeluncatwitter://compose/widget/", b"social.espelunca.twitter.new",
+                              b"social.espelunca.twitter.control"]:
+                    require(value in blob, "Missing widget destination or kind")
             magic, cpu, _, kind, count = struct.unpack_from("<IIIII", blob)
             require((magic, cpu, kind) == (0xfeedfacf, 0x100000c, 2), "Not an ARM64 executable")
             offset = 32
+            frameworks = set()
             for _ in range(count):
                 cmd, length = struct.unpack_from("<II", blob, offset)
-                require(cmd != 0x1d and length >= 8, "Unexpected signature or load command")
+                require(cmd != 0x1d and length >= 8 and offset + length <= len(blob),
+                        "Unexpected signature or load command")
+                if (cmd & 0x7FFFFFFF) in (0xC, 0x18, 0x1F, 0x23):
+                    start = struct.unpack_from("<I", blob, offset + 8)[0]
+                    require(12 <= start < length, "Invalid load path")
+                    path = blob[offset + start:offset + length].split(b"\0", 1)[0].decode()
+                    frameworks.add(path.rsplit("/", 1)[-1])
                 offset += length
+            if not point:
+                require("WebKit" in frameworks, "Missing WebKit")
+            elif point == "com.apple.widgetkit-extension":
+                require("WidgetKit" in frameworks, "Missing WidgetKit")
+            print("Direct links", sorted(frameworks & {"WebKit", "WidgetKit", "AppIntents", "AuthenticationServices"}),
+                  "signed entitlements: none (unsigned executable)")
             print(identifier, "ARM64", info["MinimumOSVersion"], point or "application")
 
 
