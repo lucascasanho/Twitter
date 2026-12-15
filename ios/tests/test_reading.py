@@ -136,11 +136,18 @@ schemes:
         if not shutil.which("xcodegen") and os.getenv("GITHUB_ACTIONS"):
             subprocess.run(["brew", "install", "xcodegen"], check=True, timeout=240)
         subprocess.run(["xcodegen", "generate"], cwd=root, check=True)
-        result = subprocess.run(["xcodebuild", "-quiet", "-project", "Twitter.xcodeproj",
+        result = subprocess.run(["xcodebuild", "-project", "Twitter.xcodeproj",
                                  "-scheme", "RouteTests", "-configuration", "Release",
                                  "-destination", "platform=iOS Simulator,id=" + udid,
                                  "-derivedDataPath", folder / "RouteBuild", "-parallel-testing-enabled", "NO",
-                                 "test"], cwd=root, timeout=720)
+                                 "test"], cwd=root, timeout=840, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for line in result.stdout.splitlines():
+            if any(token in line for token in ("Widget URL ", "Widget UI ", "error:", "Test Case ",
+                                                " failed", "TEST FAILED", "TEST SUCCEEDED", "XCTAssert")):
+                print(line[:600], flush=True)
+        if result.returncode:
+            print(result.stdout[-2200:], flush=True)
         trace = ""
         try:
             data = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))

@@ -82,16 +82,19 @@ struct QuickComposer: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") { if draft.empty { close(false) } else { discard = true } }
+                        .accessibilityIdentifier("QuickTweetCancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Continuar") { confirmed = false; focused = false; confirming = true }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .accessibilityIdentifier("QuickTweetContinue")
                         .disabled(processing || !draft.valid)
                 }
             }
-            .confirmationDialog("Descartar rascunho?", isPresented: $discard, titleVisibility: .visible) {
+            .alert("Descartar rascunho?", isPresented: $discard) {
                 Button("Descartar", role: .destructive) { close(false) }
-                Button("Manter", role: .cancel) {}
+                Button("Manter", role: .cancel) { focused = true }
+                    .accessibilityIdentifier("QuickTweetKeep")
             }
             .sheet(isPresented: $review.presented, onDismiss: { review.clear(); focused = true }) { TweetReview(model: review) }
             .alert("Rascunho mantido", isPresented: $route.occupied) {

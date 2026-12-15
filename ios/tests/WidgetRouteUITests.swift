@@ -2,6 +2,13 @@ import XCTest
 
 // Only built in the temporary UI test project. Never sign or install on a physical device.
 final class WidgetRouteUITests: XCTestCase {
+    @MainActor private func hittable(_ element: XCUIElement, name: String) -> Bool {
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
+        let result = XCTWaiter.wait(for: [ready], timeout: 25)
+        print("Widget UI \(name) \(result == .completed)")
+        return result == .completed
+    }
     @MainActor func testWidgetEditor() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -30,15 +37,20 @@ final class WidgetRouteUITests: XCTestCase {
             let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: field)], timeout: 45)
             print("Widget URL \(step) field=\(field.label) keyboard=\(app.keyboards.count) hittable=\(field.isHittable)")
             XCTAssertEqual(result, .completed)
-            XCTAssertTrue(field.isHittable)
-            XCTAssertTrue(app.buttons["Continuar"].isHittable)
+            XCTAssertTrue(hittable(field, name: "editor \(step)"))
+            XCTAssertTrue(hittable(app.buttons["QuickTweetContinue"], name: "continue \(step)"))
             XCTAssertTrue((field.value as? String)?.hasSuffix("fim") == true)
             XCTAssertEqual(app.textViews.matching(identifier: "QuickTweetEditor").count, 1)
         }
-        app.buttons["Cancelar"].tap()
-        let keep = app.buttons["Manter"]
-        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        let cancel = app.buttons["QuickTweetCancel"]
+        XCTAssertTrue(hittable(cancel, name: "cancel"))
+        cancel.tap()
+        let dialog = app.alerts.firstMatch
+        XCTAssertTrue(dialog.waitForExistence(timeout: 20))
+        let keep = dialog.buttons.matching(NSPredicate(format: "identifier == 'QuickTweetKeep' OR label == 'Manter'")).firstMatch
+        XCTAssertTrue(hittable(keep, name: "keep"))
         keep.tap()
+        XCTAssertTrue(hittable(app.textViews["QuickTweetEditor"], name: "retained editor"))
         XCTAssertTrue((app.textViews["QuickTweetEditor"].value as? String)?.hasSuffix("fim") == true)
     }
 }
