@@ -94,7 +94,7 @@ class ReadingTests(unittest.TestCase):
                     time.sleep(1)
                 print("iOS WKWebView", output, flush=True)
                 self.assertIn("PASS", output)
-                self.verify_widget_route(udid, route_app)
+                self.verify_widget_route(udid, route_app, log, identifier)
             finally:
                 simulator("delete", udid)
 
@@ -121,16 +121,18 @@ class ReadingTests(unittest.TestCase):
                         IOS / "tests/RoutingProbe.swift", "-o", app / "Twitter"], check=True)
         return app
 
-    def verify_widget_route(self, udid, app):
+    def verify_widget_route(self, udid, app, fixture_log, fixture_id):
         simulator("install", udid, str(app), timeout=300)
         folder = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))
         log = folder / "Documents/route.log"
         pid = None
         for step in (1, 2, 3):
-            if step == 3:
-                simulator("launch", udid, "com.apple.Preferences")
-                time.sleep(2)
-            simulator("openurl", udid, "espeluncatwitter://compose/widget/write")
+            if step == 2:
+                # Ask UIKit to dispatch the registered URL while the editor is active.
+                (folder / "Documents/reopen").touch()
+            else:
+                # Launching the helper also backgrounds the editor for the last case.
+                print(simulator("launch", "--terminate-running-process", udid, fixture_id, "--open-composer"))
             expected = ["requests=" + str(step), "active=true", "widget=true", "editors=1", "home=false",
                         "focused=true", "visible=true", "same=true", "kept=true"]
             previous = ""
@@ -143,7 +145,15 @@ class ReadingTests(unittest.TestCase):
                     break
                 time.sleep(1)
             print("Widget URL", step, state, flush=True)
+            print("Launcher", fixture_log.read_text().split("PASS")[-1].strip(), flush=True)
             if not all(e in state for e in expected):
+                if state == "No app window":
+                    try:
+                        print("Diagnostic launch only", simulator("launch", udid, "social.espelunca.twitter"))
+                        time.sleep(10)
+                        print("Regular launch", log.read_text() if log.exists() else "no initialization")
+                    except subprocess.SubprocessError:
+                        print("Regular launch also failed")
                 self.diagnose_route(udid)
             self.assertTrue(all(e in state for e in expected), state)
             if pid is None:
@@ -165,8 +175,10 @@ class ReadingTests(unittest.TestCase):
                         print([frame.get("symbol", frame.get("imageOffset")) for frame in thread["frames"][:24]])
             except (OSError, ValueError, IndexError):
                 continue
-        predicate = ('process == "Twitter" AND (messageType == error OR messageType == fault OR '
-                     'eventMessage CONTAINS[c] "exception" OR eventMessage CONTAINS[c] "fatal")')
+        predicate = ('(process == "Twitter" AND (messageType == error OR messageType == fault OR '
+                     'eventMessage CONTAINS[c] "exception" OR eventMessage CONTAINS[c] "fatal")) OR '
+                     '((process == "SpringBoard" OR process == "runningboardd") AND '
+                     'eventMessage CONTAINS[c] "espeluncatwitter")')
         try:
             output = simulator("spawn", udid, "log", "show", "--last", "4m", "--style", "compact",
                                "--predicate", predicate, timeout=60)

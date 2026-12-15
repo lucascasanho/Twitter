@@ -18,6 +18,8 @@ enum RoutingProbe {
             var draftID: UUID?
             var typed = false
             var last = ""
+            var reopened = false
+            var accepted: Bool?
             for _ in 0..<2400 {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -26,7 +28,14 @@ enum RoutingProbe {
                 let editors = nodes.compactMap { $0 as? UITextView }.filter { $0.accessibilityIdentifier == "QuickTweetEditor" }
                 let request = QuickRoute.shared.entry
                 let active = UIApplication.shared.applicationState == .active
+                if !reopened && active && FileManager.default.fileExists(atPath: folder.appendingPathComponent("reopen").path) {
+                    reopened = true
+                    UIApplication.shared.open(URL(string: "espeluncatwitter://compose/widget/write")!, options: [:]) {
+                        accepted = $0
+                    }
+                }
                 var line = "pid=\(ProcessInfo.processInfo.processIdentifier) windows=\(windows.count) requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
+                if let accepted { line += " reopen=\(accepted)" }
                 if let view = editors.first, let entry = request, let range = view.selectedTextRange {
                     if draftID == nil { draftID = entry.id }
                     let caret = view.caretRect(for: range.end)
