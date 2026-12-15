@@ -20,7 +20,7 @@ struct QuickComposer: View {
     @State private var status = ""
     @State private var started = false
     @State private var processing = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @StateObject private var review = ReviewModel()
 
     init(entry: QuickEntry, close: @escaping (Bool) -> Void) {
@@ -34,9 +34,9 @@ struct QuickComposer: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     Image("TwitterBird").resizable().scaledToFit().frame(width: 32, height: 32)
-                    TextEditor(text: $draft.text)
-                        .font(.title3).focused($focused).accessibilityLabel("Texto do tweet")
-                        .frame(minHeight: 112)
+                    DraftEditor(text: $draft.text, focused: $focused)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .layoutPriority(1)
                 }
                 if draft.data != nil {
                     HStack {
@@ -56,7 +56,12 @@ struct QuickComposer: View {
                     }
                     Spacer()
                     Text("\(draft.text.count)").monospacedDigit().foregroundStyle(.secondary)
+                    if focused {
+                        Button { focused = false } label: { Image(systemName: "keyboard.chevron.compact.down") }
+                            .accessibilityLabel("Ocultar teclado e mostrar rascunhos")
+                    }
                 }.buttonStyle(.bordered)
+                if !focused {
                 Divider()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -69,8 +74,10 @@ struct QuickComposer: View {
                 }
                 Text("O X valida o limite e confirma o envio. Para arquivos maiores que 8 MB ou câmera, use a mídia no site. Salve rascunhos privados em No Meu iPhone.")
                     .font(.caption).foregroundStyle(.secondary)
+                }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.vertical, 8)
             .navigationTitle("Novo Tweet").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -86,7 +93,7 @@ struct QuickComposer: View {
                 Button("Descartar", role: .destructive) { close(false) }
                 Button("Manter", role: .cancel) {}
             }
-            .sheet(isPresented: $review.presented, onDismiss: review.clear) { TweetReview(model: review) }
+            .sheet(isPresented: $review.presented, onDismiss: { review.clear(); focused = true }) { TweetReview(model: review) }
             .alert("Rascunho mantido", isPresented: $route.occupied) {
                 Button("OK", role: .cancel) {}
             } message: { Text("Conclua ou salve este texto antes de abrir outro.") }
@@ -135,6 +142,11 @@ struct QuickComposer: View {
                     status = ""
                 } catch { status = "Mídia incompatível ou maior que 8 MB. Adicione pelo X ao continuar." }
                 pickingItem = nil
+            }
+            .onChange(of: phase) { state in
+                if state == .active && !confirming && !review.presented && !saving && !importing && !picking && !discard {
+                    focused = true
+                }
             }
             .task {
                 guard !started else { return }

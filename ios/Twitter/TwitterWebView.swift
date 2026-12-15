@@ -24,7 +24,7 @@ struct TwitterWebView: UIViewRepresentable {
         Coordinator(notifications: notifications, downloads: downloads, review: review, settings: $showingSettings, isLoading: $isLoading, loadError: $loadError, diagnosticText: $diagnosticText)
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> KeyboardPage {
         let contentController = WKUserContentController()
         contentController.add(context.coordinator, name: "classic")
         contentController.add(context.coordinator, contentWorld: .defaultClient, name: "unread")
@@ -78,7 +78,7 @@ struct TwitterWebView: UIViewRepresentable {
         } else {
             loadError = "O endereço do feed é inválido."
         }
-        return webView
+        return KeyboardPage(webView)
     }
 
     private var optionsScript: String {
@@ -88,7 +88,8 @@ struct TwitterWebView: UIViewRepresentable {
         """
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ page: KeyboardPage, context: Context) {
+        let webView = page.web
         let reset = context.coordinator.activationID != activationID
         let observationChanged = context.coordinator.observing != observeUnread ||
             context.coordinator.detailOptions != notifications.preferences.details
@@ -116,7 +117,8 @@ struct TwitterWebView: UIViewRepresentable {
         }
     }
 
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ page: KeyboardPage, coordinator: Coordinator) {
+        let webView = page.web
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "unread", contentWorld: .defaultClient)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "review", contentWorld: .defaultClient)

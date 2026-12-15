@@ -47,7 +47,7 @@ struct ContentView: View {
                 loadError: $loadError
             )
             .id(refreshID)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
 
             if !reading.preview.isEmpty && loadError == nil {
                 VStack(alignment: .leading, spacing: 14) {

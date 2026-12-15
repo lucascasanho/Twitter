@@ -93,7 +93,7 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
 
 private struct PublishPage: UIViewRepresentable {
     let session: PublishSession
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> KeyboardPage {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.mediaTypesRequiringUserActionForPlayback = .all
@@ -113,10 +113,11 @@ private struct PublishPage: UIViewRepresentable {
         web.backgroundColor = .systemBackground
         session.view = web
         session.open()
-        return web
+        return KeyboardPage(web)
     }
-    func updateUIView(_ web: WKWebView, context: Context) {}
-    static func dismantleUIView(_ web: WKWebView, coordinator: ()) {
+    func updateUIView(_ page: KeyboardPage, context: Context) {}
+    static func dismantleUIView(_ page: KeyboardPage, coordinator: ()) {
+        let web = page.web
         web.stopLoading()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "publish", contentWorld: .defaultClient)
         web.navigationDelegate = nil
@@ -132,6 +133,7 @@ struct OfficialComposer: View {
     var body: some View {
         NavigationStack {
             PublishPage(session: session)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .safeAreaInset(edge: .top) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(session.hint).font(.footnote)
