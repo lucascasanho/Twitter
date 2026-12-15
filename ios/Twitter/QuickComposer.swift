@@ -152,7 +152,10 @@ struct QuickComposer: View {
         }
         .privacySensitive()
         .overlay {
-            if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            if phase == .background {
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
         .interactiveDismissDisabled()
     }

@@ -48,7 +48,7 @@ final class WidgetRouteUITests: XCTestCase {
         let cancel = app.buttons["QuickTweetCancel"]
         XCTAssertTrue(hittable(cancel, name: "cancel"))
         print("Widget UI cancel frame=\(cancel.frame) editor=\(app.textViews["QuickTweetEditor"].frame)")
-        cancel.tap()
+        cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15)
         let keep = app.buttons["QuickTweetKeep"]
         let visible = app.staticTexts["Descartar rascunho?"].waitForExistence(timeout: 20)
         print("Widget UI prompt=\(visible) keep=\(keep.exists) cancel=\(cancel.exists) keyboard=\(app.keyboards.count)")
@@ -58,7 +58,7 @@ final class WidgetRouteUITests: XCTestCase {
         XCTAssertTrue(visible)
         XCTAssertTrue(hittable(app.buttons["QuickTweetDiscard"], name: "discard"))
         XCTAssertTrue(hittable(keep, name: "keep"))
-        keep.tap()
+        keep.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15)
         XCTAssertTrue(hittable(app.textViews["QuickTweetEditor"], name: "retained editor"))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue((app.textViews["QuickTweetEditor"].value as? String)?.hasSuffix("fim") == true)

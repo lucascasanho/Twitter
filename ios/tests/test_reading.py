@@ -101,6 +101,13 @@ class ReadingTests(unittest.TestCase):
         # Build the real app with resources and extensions in a disposable copy.
         # XCUIApplication.open handles the cold launch. Later URL deliveries use
         # XCUIDevice.system so they do not terminate the running app.
+        if os.getenv("GITHUB_ACTIONS"):
+            # Connect a visible Simulator window to this run's disposable device
+            # for delivery of real XCTest gestures, even on a headless CI host.
+            simulator_app = Path(os.environ["DEVELOPER_DIR"]) / "Applications/Simulator.app"
+            display = subprocess.run(["open", "-a", simulator_app, "--args", "-CurrentDeviceUDID", udid],
+                                     timeout=60)
+            print("Simulator display launch", display.returncode, flush=True)
         root = folder / "route"
         root.mkdir()
         for name in ("Twitter", "Widget", "Shared", "Share"):
@@ -144,6 +151,7 @@ schemes:
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for line in result.stdout.splitlines():
             if any(token in line for token in ("Widget URL ", "Widget UI ", "error:", "Test Case ",
+                                                "Synthesize event", "Waiting for idle", "Tap ", "Press ",
                                                 " failed", "TEST FAILED", "TEST SUCCEEDED", "XCTAssert")):
                 print(line[:600], flush=True)
         if result.returncode:
