@@ -45,12 +45,15 @@ final class WidgetRouteUITests: XCTestCase {
         let cancel = app.buttons["QuickTweetCancel"]
         XCTAssertTrue(hittable(cancel, name: "cancel"))
         cancel.tap()
-        let dialog = app.alerts.firstMatch
-        XCTAssertTrue(dialog.waitForExistence(timeout: 20))
-        let keep = dialog.buttons.matching(NSPredicate(format: "identifier == 'QuickTweetKeep' OR label == 'Manter'")).firstMatch
+        let keep = app.buttons["QuickTweetKeep"]
+        let visible = app.staticTexts["Descartar rascunho?"].waitForExistence(timeout: 20)
+        print("Widget UI prompt=\(visible) keep=\(keep.exists) cancelEnabled=\(cancel.isEnabled) keyboard=\(app.keyboards.count)")
+        XCTAssertTrue(visible)
+        XCTAssertTrue(hittable(app.buttons["QuickTweetDiscard"], name: "discard"))
         XCTAssertTrue(hittable(keep, name: "keep"))
         keep.tap()
         XCTAssertTrue(hittable(app.textViews["QuickTweetEditor"], name: "retained editor"))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue((app.textViews["QuickTweetEditor"].value as? String)?.hasSuffix("fim") == true)
     }
 }

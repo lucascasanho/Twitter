@@ -61,7 +61,7 @@ struct QuickComposer: View {
                             .accessibilityLabel("Ocultar teclado e mostrar rascunhos")
                     }
                 }.buttonStyle(.bordered)
-                if !focused {
+                if !focused && !discard {
                 Divider()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -78,23 +78,25 @@ struct QuickComposer: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
+            .disabled(discard)
+            .accessibilityHidden(discard)
+            .safeAreaInset(edge: .top, spacing: 0) { discardPrompt }
             .navigationTitle("Novo Tweet").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { if draft.empty { close(false) } else { discard = true } }
-                        .accessibilityIdentifier("QuickTweetCancel")
+                    Button("Cancelar") {
+                        if draft.empty { close(false) }
+                        else { focused = false; discard = true }
+                    }
+                    .accessibilityIdentifier("QuickTweetCancel")
+                    .disabled(discard || processing)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Continuar") { confirmed = false; focused = false; confirming = true }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         .accessibilityIdentifier("QuickTweetContinue")
-                        .disabled(processing || !draft.valid)
+                        .disabled(discard || processing || !draft.valid)
                 }
-            }
-            .alert("Descartar rascunho?", isPresented: $discard) {
-                Button("Descartar", role: .destructive) { close(false) }
-                Button("Manter", role: .cancel) { focused = true }
-                    .accessibilityIdentifier("QuickTweetKeep")
             }
             .sheet(isPresented: $review.presented, onDismiss: { review.clear(); focused = true }) { TweetReview(model: review) }
             .alert("Rascunho mantido", isPresented: $route.occupied) {
@@ -169,6 +171,26 @@ struct QuickComposer: View {
             if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
         }
         .interactiveDismissDisabled()
+    }
+
+    @ViewBuilder private var discardPrompt: some View {
+        if discard {
+            VStack(spacing: 12) {
+                Text("Descartar rascunho?").font(.headline)
+                HStack(spacing: 16) {
+                    Button("Manter") { discard = false; focused = true }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("QuickTweetKeep")
+                    Button("Descartar", role: .destructive) { close(false) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("QuickTweetDiscard")
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            .accessibilityElement(children: .contain)
+        }
     }
 
     private func startReview() {
