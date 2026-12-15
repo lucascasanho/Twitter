@@ -24,6 +24,18 @@ enum TimelineScript {
   let options = { hidePromoted:true, hidePremium:true, preferFollowing:true, hideRecommendations:true };
   const shares = new Map(), chronological = new Map();
   const received=new Map();
+  const counts=new Map();
+  function rememberCounts(user,viewer=false) {
+    const handle=(user?.core?.screen_name || user?.legacy?.screen_name || user?.screen_name || '');
+    if(typeof handle!=='string' || !/^\w{1,15}$/.test(handle)) return;
+    const owner=handle.toLowerCase();
+    if(!viewer && owner!==document.documentElement?.dataset.classicViewer) return;
+    const info=user.legacy || user;
+    const following=info.friends_count,followers=info.followers_count;
+    if(![following,followers].every(n=>Number.isSafeInteger(n) && n>=0)) return;
+    index(counts,owner,{following,followers,at:Date.now()},3);
+    document.dispatchEvent(new Event('classic-counts'));
+  }
   let revision=0, windowIDs=[];
   function clearLatest() {
     windowIDs=[];
@@ -43,6 +55,7 @@ enum TimelineScript {
     stats, lookup:id => media.get(id), assetKey, forAsset:key => byAsset.get(key),
     share:id => shares.get(id), recent:id => chronological.has(id),
     clearShares:invalidate, clearLatest, batch,
+    counts:owner=>counts.get(owner), clearCounts:()=>counts.clear(),
     update:next => { options = {...options,...next}; }
   };
   function eligible(raw) {
@@ -50,7 +63,7 @@ enum TimelineScript {
     try {
       const u = new URL(raw);
       return u.protocol === 'https:' && [...hosts,'api.x.com','api.twitter.com'].includes(u.hostname)
-        && /timeline|home|tweet|search|explore|profile|recommend|thread|video|media|conversation|listlatest|bookmarks|communities|trends/i.test(u.pathname)
+        && /timeline|home|tweet|search|explore|profile|userbyscreenname|viewer|recommend|thread|video|media|conversation|listlatest|bookmarks|communities|trends/i.test(u.pathname)
         && !/auth|login|messages|\/dm\/|settings|upload|create|delete|update|mutation/i.test(u.pathname);
     } catch { return false; }
   }
@@ -119,6 +132,7 @@ enum TimelineScript {
   function visit(node,depth=0,parentID) {
     if (!node || typeof node !== 'object' || depth > 55) return;
     if (Array.isArray(node)) { for (const x of node) visit(x,depth+1); return; }
+    if (node.__typename==='User' && node.legacy) rememberCounts(node);
     if (node.extended_entities || node.entities?.media || node.mediaDetails || node.media_entities || node.video_info || node.videoInfo) remember(node,parentID);
     for (const key of Object.keys(node)) {
       const value = node[key];
@@ -227,6 +241,9 @@ enum TimelineScript {
   }
   function process(data,url) {
     try {
+      const viewer=data?.data?.viewer?.user_results?.result;
+      if(viewer) rememberCounts(viewer,true);
+      if(data?.data?.user?.result) rememberCounts(data.data.user.result);
       visit(data);
       if (latest(url)) {
         const home = data?.data?.home;
@@ -247,7 +264,7 @@ enum TimelineScript {
   }
   const changes = () => stats.removed + stats.breaks + stats.duplicates + stats.reordered + stats.suggestions;
   function processText(text,url) {
-    if (typeof text !== 'string' || !/"(?:entries|instructions|moduleItems|extended_entities|mediaDetails|video_info|videoInfo|media_entities|video_ads|videoAds|ad_breaks|adBreaks|\w+RollAds|\w+roll_ads)"/.test(text)) return text;
+    if (typeof text !== 'string' || !/"(?:entries|instructions|moduleItems|followers_count|extended_entities|mediaDetails|video_info|videoInfo|media_entities|video_ads|videoAds|ad_breaks|adBreaks|\w+RollAds|\w+roll_ads)"/.test(text)) return text;
     try {
       const n = changes();
       const data = process(JSON.parse(text),url);
