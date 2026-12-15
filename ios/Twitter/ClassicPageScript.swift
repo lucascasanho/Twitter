@@ -291,7 +291,7 @@ enum ClassicPageScript {
     });
   }
   const drawers='[data-testid="DashDrawer"],[data-testid="SideNav"],[data-testid="AccountDrawer"]';
-  const profileCounts=new Map(), formatter=new Intl.NumberFormat('pt-BR');
+  const profileCounts=new Map(), displayedCounts=new WeakMap(), formatter=new Intl.NumberFormat('pt-BR');
   const socialPath=(owner,kind)=>'/'+owner+'/'+kind;
   function countLink(scope,owner,kind) {
     return [...scope.querySelectorAll('a[href]')].find(a=>a.origin===location.origin &&
@@ -308,25 +308,27 @@ enum ClassicPageScript {
       }
     }
   }
-  function readProfile(owner) {
+  function readProfile(owner,drawer) {
+    const now=Date.now();
     const fresh=window.__classicTimeline?.counts?.(owner);
     let saved=profileCounts.get(owner);
+    if(saved && now-saved.at>300000) saved=null;
     if(fresh && (!saved || fresh.at>saved.at)) saved=fresh;
-    if(location.pathname.toLowerCase().replace(/\/$/,'')==='/'+owner) {
-      const scope=document.querySelector('[data-testid="primaryColumn"],main');
-      if(scope) {
-        const following=number(countLink(scope,owner,'following')),followers=number(countLink(scope,owner,'followers'));
-        if(following!=null && followers!=null) saved={following,followers,at:Date.now()};
-      }
+    if(saved && now-saved.at>300000) saved=null;
+    const profile=location.pathname.toLowerCase().replace(/\/$/,'')==='/'+owner &&
+      document.querySelector('[data-testid="primaryColumn"],main');
+    for(const scope of [drawer,profile]) {
+      if(!scope) continue;
+      const following=number(countLink(scope,owner,'following')),followers=number(countLink(scope,owner,'followers'));
+      if(following==null || followers==null) continue;
+      // The site can update its own two links without a new viewer response.
+      // Don't let unchanged DOM overwrite a newer response on every mutation.
+      const last=displayedCounts.get(scope), signature=[owner,following,followers].join('/');
+      if(!saved || (last && last.owner===owner && last.signature!==signature) || (!last && scope===profile))
+        saved={following,followers,at:now};
+      displayedCounts.set(scope,{owner,signature});
     }
-    if(!saved) {
-      const drawer=document.querySelector(drawers);
-      if(drawer) {
-        const following=number(countLink(drawer,owner,'following')), followers=number(countLink(drawer,owner,'followers'));
-        if(following!=null && followers!=null) saved={following,followers,at:Date.now()};
-      }
-    }
-    if(!saved || Date.now()-saved.at>300000) {profileCounts.delete(owner);return;}
+    if(!saved) {profileCounts.delete(owner);return;}
     profileCounts.set(owner,saved);
     if(profileCounts.size>3) profileCounts.delete(profileCounts.keys().next().value);
     return saved;
@@ -336,13 +338,14 @@ enum ClassicPageScript {
       profileCounts.clear();
       window.__classicTimeline?.clearCounts?.();
     }
-    const data=owner && readProfile(owner);
+    const data=owner && readProfile(owner,document.querySelector(drawers));
     const hidden=new Set();
     for(const drawer of document.querySelectorAll(drawers)) {
       if(drawer.parentElement?.closest(drawers) || drawer.closest('article,form,[contenteditable]')) continue;
-      const heading=[...drawer.querySelectorAll('a[href]')].find(el=>el.origin===location.origin &&
-        el.pathname.toLowerCase().replace(/\/$/,'')==='/'+owner && !el.closest('article,[data-testid="UserCell"]') &&
-        (el.textContent.toLowerCase().includes('@'+owner) || el.matches('[data-testid=profile],[data-testid=SideNav_Profile_Link]')));
+      const identities=[...drawer.querySelectorAll('a[href]')].filter(el=>el.origin===location.origin &&
+        el.pathname.toLowerCase().replace(/\/$/,'')==='/'+owner && !el.closest('article,[data-testid="UserCell"]'));
+      const heading=identities.find(el=>el.textContent.toLowerCase().includes('@'+owner)) ||
+        identities.find(el=>el.matches('[data-testid=profile],[data-testid=SideNav_Profile_Link]'));
       let block=drawer.querySelector('[data-classic-counts]');
       if(!heading || !data || heading.closest('form,[hidden],[aria-hidden=true]')) { block?.remove(); }
       else {

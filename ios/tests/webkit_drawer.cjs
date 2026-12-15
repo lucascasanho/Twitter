@@ -61,8 +61,26 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       assert.equal(await counts.count(),0);
       await response('bia',25,60);await counts.waitFor();
       assert.equal(await counts.textContent(),'25 Seguindo60 Seguidores');
+      await page.evaluate(()=>{
+        document.querySelector('[data-testid=DashDrawer]').insertAdjacentHTML('beforeend',
+          '<a id="native1" href="/bia/following">25 Seguindo</a><a id="native2" href="/bia/followers">60 Seguidores</a>');
+      });
+      await page.locator('#native1[data-classic-drawer-hidden]').waitFor({state:'attached'});
+      await page.evaluate(()=>document.getElementById('native1').textContent='26 Seguindo');
+      await page.waitForFunction(()=>document.querySelector('[data-classic-counts]')?.textContent.startsWith('26 '));
+      await response('bia',27,61);
+      await page.waitForFunction(()=>document.querySelector('[data-classic-counts]')?.textContent==='27 Seguindo61 Seguidores');
+      await response('ana',55,222);
+      assert.equal(await counts.textContent(),'27 Seguindo61 Seguidores');
+      await page.evaluate(()=>document.getElementById('host').querySelector('[data-testid=DashDrawer]')
+        .insertAdjacentHTML('beforeend','<div><button id="remote">Abrir no aplicativo</button></div>'));
+      await page.locator('#remote').waitFor({state:'hidden'});
       await page.evaluate(()=>window.__TWITTER_CLASSIC__.update({hidePromoted:false,hidePremium:false},false));
       await page.locator('#wrap').waitFor();
+      await page.locator('#remote').waitFor();
+      await page.evaluate(()=>{history.pushState({},'', '/logout');dispatchEvent(new Event('popstate'))});
+      await counts.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.__classicTimeline.counts('bia')),undefined);
       assert.deepEqual(errors,[]);
       await page.close();
     }
