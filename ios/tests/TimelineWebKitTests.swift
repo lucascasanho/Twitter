@@ -86,6 +86,7 @@ enum MacApplication {
 #endif
 
 enum TimelineWebKitTests {
+    private enum Failure: Error { case indicatorPropagation }
     @MainActor
     static func verify() async throws {
         let config = WKWebViewConfiguration()
@@ -132,7 +133,22 @@ enum TimelineWebKitTests {
         response.json();
         </script>
         """
-        page.loadSimulatedRequest(request, responseHTML: shell + initial + "</main>")
+        // Install page-world handlers before documentEnd. The production listener
+        // runs in defaultClient, so this also tests propagation across worlds.
+        let portal = """
+        </main><div id="portal"></div><script>
+        window.siteScrolls = 0;
+        for (const event of ['pointerdown','touchstart','touchend','click']) {
+          window.addEventListener(event, e => {
+            if (e.target.closest?.('#portal button')) {
+              window.siteScrolls++;
+              requestAnimationFrame(() => window.scrollTo(0,0));
+            }
+          }, true);
+        }
+        </script>
+        """
+        page.loadSimulatedRequest(request, responseHTML: shell + initial + portal)
         var firstY: Double?
         var last = ""
         var sent = false
@@ -182,6 +198,30 @@ enum TimelineWebKitTests {
                 precondition(ids == (1...13).reversed().map { String($0) })
                 precondition(abs(y-firstY)<1 && bridge.requests == 1 && bridge.responses == 1)
                 report("WKWebView main response + 1, anchor \(firstY) -> \(y)")
+                let press = """
+                (() => {
+                  const button=document.createElement('button');
+                  button.textContent='Ver 4 novos posts';
+                  document.getElementById('portal').appendChild(button);
+                  for (const event of ['pointerdown','touchstart','touchend','click']) {
+                    button.dispatchEvent(new Event(event,{bubbles:true,cancelable:true}));
+                  }
+                  return button.hasAttribute('data-classic-live-count') && window.siteScrolls === 0 && !window.menu;
+                })()
+                """
+                let caught = try await page.evaluateJavaScript(press)
+                try await Task.sleep(nanoseconds: 200_000_000)
+                let state = try await page.evaluateJavaScript("""
+                    [window.siteScrolls, document.getElementById('r9').getBoundingClientRect().top,
+                     document.querySelectorAll('main [data-classic-id]').length]
+                    """)
+                guard caught as? Bool == true, let values = state as? [NSNumber], values.count == 3,
+                      values[0].intValue == 0, abs(values[1].doubleValue-firstY) < 1,
+                      values[2].intValue == 13 else {
+                    report("ERROR indicator propagation \(String(describing: caught)) \(String(describing: state))")
+                    throw Failure.indicatorPropagation
+                }
+                report("WKWebView indicator captured, site scroll calls 0, rows 13, anchor 9 \(y) -> \(values[1])")
                 return
             }
         }
