@@ -99,6 +99,8 @@ private struct PublishPage: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = .all
         let controller = config.userContentController
         controller.add(session, contentWorld: .defaultClient, name: "publish")
+        controller.addUserScript(WKUserScript(source: HeaderScript.source, injectionTime: .atDocumentStart,
+                                               forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: PublishScript.source, injectionTime: .atDocumentStart,
                                                forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: PlaybackScript.source + "\n" + TimelineScript.source,

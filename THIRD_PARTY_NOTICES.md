@@ -4,7 +4,7 @@
 
 - AppIcon 0.4.0 usa o mesmo traçado vetorial em branco centralizado sobre o fundo #1DA1F2, dimensionado conforme a referência fornecida.
 - Autor/origem do SVG: Twitter, Inc., repositório twitter/opensource-website, arquivo static/assets/twitter-logo.svg: https://github.com/twitter/opensource-website/blob/main/static/assets/twitter-logo.svg
-- Adaptação incluída em ios/Twitter/Assets.xcassets/TwitterBird.imageset/twitter-bird.svg: cor alterada para o azul da marca (#1D9BF0); a forma é a do ativo oficial.
+- Adaptação incluída em ios/Twitter/Assets.xcassets/TwitterBird.imageset/twitter-bird.svg: cor alterada para o azul da marca (#1DA1F2); a forma é a do ativo oficial.
 - Licença declarada pelo repositório upstream: Apache License 2.0. Texto: https://www.apache.org/licenses/LICENSE-2.0. A licença de copyright não concede direitos de marca; o pássaro e o nome Twitter continuam sendo marcas/ativos da Twitter, Inc. Verifique a autorização e as diretrizes de marca antes de redistribuir.
 - O aplicativo é independente, pessoal e não é afiliado, patrocinado ou endossado pelo Twitter/X.
 
@@ -27,7 +27,7 @@ O aplicativo carrega x.com via WKWebView. Não inclui SDK de API do X, serviços
 
 - Original source: Twitter, Inc., `twitter/opensource-website`, `static/assets/twitter-logo.svg`.
 - Source URL: https://github.com/twitter/opensource-website/blob/main/static/assets/twitter-logo.svg
-- This project includes a color adaptation of the official white bird SVG, recolored to Twitter blue (#1D9BF0).
+- This project includes a color adaptation of the official white bird SVG, recolored to Twitter blue (#1DA1F2).
 - The source file is distributed under the Apache License, Version 2.0, according to the upstream repository's license.
 - License: https://www.apache.org/licenses/LICENSE-2.0
 - The bird is a trademark/brand asset of Twitter. This personal, unofficial client is not affiliated with or endorsed by Twitter/X.

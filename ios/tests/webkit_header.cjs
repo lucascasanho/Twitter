@@ -24,8 +24,9 @@ const svg=fs.readFileSync('ios/Twitter/Assets.xcassets/TwitterBird.imageset/twit
         <div role="tablist"><button role="tab">Para você</button>
         <button role="tab" aria-haspopup="menu" aria-selected="true">Seguindo <span style="display:inline-block;width:6px;height:6px;vertical-align:3px;margin-left:4px;transform:rotate(45deg);border-right:1px solid currentColor;border-bottom:1px solid currentColor"></span></button><button><span style="font-size:20px">+</span></button></div></header>
         <div data-testid="SpacesBar"><div><span style="display:inline-block;width:9px;height:9px;background:#ea4865;border-radius:50%;margin-right:6px"></span> Transmissão ao vivo</div></div><main></main>`}));
+      await page.addInitScript({content:script('HeaderScript')});
       await page.goto('https://x.com/home');
-      await page.addScriptTag({content:script('ClassicPageScript')+'\n'+script('HeaderScript')});
+      await page.addScriptTag({content:script('ClassicPageScript')});
       await page.waitForSelector('#classic-bird',{timeout:3000});
       const check=async()=>{
         const bird=await page.locator('#classic-bird').boundingBox();
@@ -36,6 +37,7 @@ const svg=fs.readFileSync('ios/Twitter/Assets.xcassets/TwitterBird.imageset/twit
         assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#classic-bird')).backgroundColor),'rgba(0, 0, 0, 0)');
         assert.equal(await page.locator('#classic-bird path').getAttribute('d'),svg.match(/ d="([^"]+)"/)[1]);
         assert.equal(await page.locator('#classic-bird').count(),1);
+        assert.equal(await page.locator('#classic-bird path').getAttribute('fill'),'#1DA1F2');
       };
       await check();
       if(width===390 && process.argv.includes('--preview')){
@@ -45,6 +47,10 @@ const svg=fs.readFileSync('ios/Twitter/Assets.xcassets/TwitterBird.imageset/twit
       await page.locator('[data-testid=AppTabBar_Logo_Link]').evaluate(e=>e.remove());
       await page.waitForTimeout(250);
       await check();
+      await page.evaluate(()=>document.querySelector('header>div').insertAdjacentHTML('beforeend','<svg aria-label="X" id="dynamicMark"><path d="M18.244 2.25h1"/></svg>'));
+      await check();
+      assert.equal(await page.locator('#dynamicMark').isVisible(),false);
+      assert.equal(await page.locator('header [data-classic-mark]').count(),0);
       await page.evaluate(()=>{dispatchEvent(new Event('touchmove'));scrollBy(0,290);});
       await page.waitForTimeout(160);
       assert.equal(await page.locator('[data-classic-head=away]').count(),2);
