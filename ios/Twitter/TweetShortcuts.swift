@@ -5,7 +5,7 @@ struct NewTweetIntent: AppIntent {
     static var openAppWhenRun = true
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @MainActor func perform() async throws -> some IntentResult {
-        QuickRoute.shared.open(.write)
+        QuickRoute.shared.open(.write, origin: .shortcut)
         return .result()
     }
 }
@@ -19,7 +19,7 @@ struct PrepareTweetIntent: AppIntent {
     @Parameter(title: "Ação", default: .write) var action: TweetAction
 
     @MainActor func perform() async throws -> some IntentResult {
-        QuickRoute.shared.open(action, text: text)
+        QuickRoute.shared.open(action, text: text, origin: .shortcut)
         return .result()
     }
 }
@@ -29,7 +29,7 @@ struct ContinueTweetIntent: AppIntent {
     static var openAppWhenRun = true
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @MainActor func perform() async throws -> some IntentResult {
-        QuickRoute.shared.open(.resume)
+        QuickRoute.shared.open(.resume, origin: .shortcut)
         return .result()
     }
 }

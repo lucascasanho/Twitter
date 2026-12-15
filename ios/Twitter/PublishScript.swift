@@ -6,7 +6,7 @@ enum PublishScript {
   if(location.origin!=='https://x.com' || window.classicPublish) return;
   const compose=()=>/^\/compose\/(?:post|tweet)\/?$/.test(location.pathname);
   const report=state=>window.webkit?.messageHandlers?.publish?.postMessage({state});
-  let attempted=false, transferring=false, filled=false, timer, lastToast;
+  let attempted=false, settled=false, transferring=false, filled=false, timer, lastToast, lastStatus;
   const read=el=>el.matches('textarea')?el.value:el.innerText;
   function field(){
     if(!compose() || document.querySelector('[data-testid=DMComposer],form[action*="login"]')) return null;
@@ -57,33 +57,37 @@ enum PublishScript {
       return 'inserted';
     } finally { transferring=false; }
   }};
-  const toast=()=>document.querySelector('[data-testid=toast]');
+  const toast=()=>document.querySelector('[data-testid=toast]:not(article *):not([hidden])');
+  const publication=()=>[...(toast()?.querySelectorAll('a[href]')||[])].find(a=>
+    a.origin===location.origin && /^\/\w{1,15}\/status\/\d+(?:\/)?$/.test(a.pathname))?.pathname;
   document.addEventListener('click',e=>{
     if(!e.isTrusted || !compose() || !e.target.closest?.('[data-testid=tweetButton],[data-testid=tweetButtonInline]') ||
        e.target.closest('button:disabled,[aria-disabled=true]')) return;
-    if(attempted || transferring || !navigator.onLine) {
+    if(settled || attempted || transferring || !navigator.onLine) {
       e.preventDefault(); e.stopImmediatePropagation();
       report(attempted?'uncertain':transferring?'wait':'offline');
       return;
     }
     attempted=true;
-    lastToast=toast()?.innerText;
+    lastToast=toast()?.innerText?.trim();
+    lastStatus=publication();
     report('sending');
     timer=setTimeout(()=>{ if(attempted) report('uncertain'); },25000);
   },true);
   new MutationObserver(()=>{
-    if(!attempted) return;
+    if(!attempted || settled) return;
     const msg=toast()?.innerText?.trim();
-    if(!msg || msg===lastToast) return;
-    lastToast=msg;
+    if(!msg || (msg===lastToast && publication()===lastStatus)) return;
     if(/^(?:your (?:tweet|post) was sent|seu (?:tweet|post) foi enviado|sua publicação foi enviada)[.!]?(?:\s+(?:view|ver))?$/i.test(msg)) {
-      clearTimeout(timer); report('sent');
+      // Only finish on a new official success notification with a status permalink.
+      if(!publication() || publication()===lastStatus) return;
+      clearTimeout(timer); settled=true; report('sent');
     } else if(/rate limit|limite de solicitações|too many requests|tente novamente mais tarde/i.test(msg)) {
-      clearTimeout(timer);report('limit');
+      clearTimeout(timer); settled=true; report('limit');
     } else if(/failed|não foi possível|erro|something went wrong/i.test(msg)) {
-      clearTimeout(timer);report('uncertain');
+      clearTimeout(timer); settled=true; report('uncertain');
     }
-  }).observe(document,{subtree:true,childList:true,characterData:true});
+  }).observe(document,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['href']});
   window.addEventListener('offline',()=>report(attempted?'uncertain':'offline'));
 })();
 """#

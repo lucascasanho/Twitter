@@ -167,6 +167,14 @@ struct OfficialComposer: View {
                     Button("Voltar ao rascunho") { finished(false) }
                     Button("Cancelar", role: .cancel) {}
                 }
-        }.interactiveDismissDisabled()
+        }
+        .onChange(of: session.sent) { sent in
+            if sent {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                UIAccessibility.post(notification: .announcement, argument: "Tweet enviado")
+                finished(true)
+            }
+        }
+        .interactiveDismissDisabled()
     }
 }

@@ -88,6 +88,13 @@ final class NotificationService: NSObject, UIApplicationDelegate, ObservableObje
         return true
     }
 
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // Resolve cold widget launches before the first home view can start networking.
+        for context in options.urlContexts { QuickRoute.shared.link(context.url) }
+        return UISceneConfiguration(name: nil, sessionRole: session.role)
+    }
+
     func updatePermission() async {
         center.delegate = self
         settings = await center.notificationSettings()

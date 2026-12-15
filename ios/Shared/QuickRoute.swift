@@ -10,7 +10,10 @@ enum TweetAction: String, AppEnum {
     ]
 }
 
+enum ComposeOrigin { case app, widget, shortcut, control }
+
 struct QuickEntry: Identifiable {
+    let origin: ComposeOrigin
     let id = UUID()
     var action: TweetAction
     var text: String
@@ -19,19 +22,29 @@ struct QuickEntry: Identifiable {
 @MainActor
 final class QuickRoute: ObservableObject {
     static let shared = QuickRoute()
-    @Published var entry: QuickEntry?
+    @Published private(set) var entry: QuickEntry?
     @Published var occupied = false
 
-    func open(_ action: TweetAction, text: String = "") {
-        guard entry == nil else { occupied = true; return }
-        entry = QuickEntry(action: action, text: text)
+    func open(_ action: TweetAction, text: String = "", origin: ComposeOrigin = .app) {
+        if let current = entry {
+            // SwiftUI can deliver the initial scene URL again after connection.
+            if current.action != action || !text.isEmpty { occupied = true }
+            return
+        }
+        entry = QuickEntry(origin: origin, action: action, text: text)
+    }
+
+    func finish(_ id: UUID) {
+        guard entry?.id == id else { return }
+        entry = nil
+        occupied = false
     }
 
     func link(_ url: URL) {
         guard url.scheme == "espeluncatwitter", url.host == "compose", url.query == nil,
               url.fragment == nil, url.user == nil, url.password == nil, url.port == nil,
-              let action = TweetAction(rawValue: url.lastPathComponent), url.path == "/" + action.rawValue else { return }
-        open(action)
+              let action = TweetAction(rawValue: url.lastPathComponent), ["/" + action.rawValue, "/widget/" + action.rawValue].contains(url.path) else { return }
+        open(action, origin: .widget)
     }
 }
 
@@ -43,7 +56,7 @@ struct OpenTweetControl: OpenIntent {
     init() {}
     init(target: TweetAction) { self.target = target }
     @MainActor func perform() async throws -> some IntentResult {
-        QuickRoute.shared.open(target)
+        QuickRoute.shared.open(target, origin: .control)
         return .result()
     }
 }

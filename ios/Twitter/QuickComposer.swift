@@ -5,7 +5,10 @@ import UniformTypeIdentifiers
 
 struct QuickComposer: View {
     let entry: QuickEntry
-    let close: () -> Void
+    let close: (Bool) -> Void
+    @ObservedObject private var route = QuickRoute.shared
+    @State private var confirmed = false
+    @Environment(\.scenePhase) private var phase
     @State private var draft: TweetDraft
     @State private var previous: (before: String, after: String)?
     @State private var saving = false
@@ -20,7 +23,7 @@ struct QuickComposer: View {
     @FocusState private var focused: Bool
     @StateObject private var review = ReviewModel()
 
-    init(entry: QuickEntry, close: @escaping () -> Void) {
+    init(entry: QuickEntry, close: @escaping (Bool) -> Void) {
         self.entry = entry
         self.close = close
         _draft = State(initialValue: TweetDraft(text: entry.text))
@@ -71,21 +74,28 @@ struct QuickComposer: View {
             .navigationTitle("Novo Tweet").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { if draft.empty { close() } else { discard = true } }
+                    Button("Cancelar") { if draft.empty { close(false) } else { discard = true } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Continuar") { focused = false; confirming = true }
+                    Button("Continuar") { confirmed = false; focused = false; confirming = true }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         .disabled(processing || !draft.valid)
                 }
             }
             .confirmationDialog("Descartar rascunho?", isPresented: $discard, titleVisibility: .visible) {
-                Button("Descartar", role: .destructive, action: close)
+                Button("Descartar", role: .destructive) { close(false) }
                 Button("Manter", role: .cancel) {}
             }
             .sheet(isPresented: $review.presented, onDismiss: review.clear) { TweetReview(model: review) }
-            .fullScreenCover(isPresented: $confirming) {
+            .alert("Rascunho mantido", isPresented: $route.occupied) {
+                Button("OK", role: .cancel) {}
+            } message: { Text("Conclua ou salve este texto antes de abrir outro.") }
+            .fullScreenCover(isPresented: $confirming, onDismiss: {
+                if confirmed && entry.origin == .widget { close(true) }
+                else if !confirmed { focused = true }
+            }) {
                 OfficialComposer(draft: draft) { sent in
+                    confirmed = sent
                     confirming = false
                     if sent { draft = TweetDraft(); previous = nil; status = "Tweet enviado." }
                     else { status = "Antes de tentar novamente, verifique se o tweet foi publicado." }
@@ -138,7 +148,12 @@ struct QuickComposer: View {
                 default: focused = true
                 }
             }
-        }.interactiveDismissDisabled()
+        }
+        .privacySensitive()
+        .overlay {
+            if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
+        .interactiveDismissDisabled()
     }
 
     private func startReview() {

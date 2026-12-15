@@ -32,7 +32,12 @@ private struct LaunchView: View {
     @ObservedObject var notifications: NotificationService
     @ObservedObject private var route = QuickRoute.shared
     @State private var initialized = false
+    @State private var completed = false
     @Environment(\.scenePhase) private var phase
+
+    private func activate() {
+        if phase == .active && route.entry == nil && !completed { initialized = true }
+    }
 
     var body: some View {
         ZStack {
@@ -40,28 +45,86 @@ private struct LaunchView: View {
                 ContentView(notifications: notifications)
             } else {
                 Color(uiColor: .systemBackground).ignoresSafeArea()
-                Image("TwitterBird").resizable().scaledToFit().frame(width: 64)
-            }
-            if let entry = route.entry {
-                QuickComposer(entry: entry) {
-                    route.entry = nil
-                    initialized = true
-                }
-                .id(entry.id)
-                .privacySensitive()
-                .overlay {
-                    if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+                VStack(spacing: 18) {
+                    Image("TwitterBird").resizable().scaledToFit().frame(width: 64)
+                    if completed {
+                        Text("Tweet enviado").font(.headline)
+                        Button("Abrir timeline") { completed = false; initialized = true }
+                    }
                 }
             }
+            ComposerHost(entry: route.entry, active: phase == .active) { entry, sent in
+                guard route.entry?.id == entry.id else { return }
+                completed = sent && !initialized && entry.origin == .widget
+                route.finish(entry.id)
+                if !completed { initialized = true }
+            }.frame(width: 0, height: 0)
         }
         .onOpenURL { route.link($0) }
-        .task {
-            // Allow SwiftUI to deliver a cold-launch scene URL before starting the home page.
-            try? await Task.sleep(nanoseconds: 140_000_000)
-            if route.entry == nil && !Task.isCancelled { initialized = true }
+        .onAppear { activate() }
+        .onChange(of: phase) { _ in activate() }
+        #if targetEnvironment(simulator) && ROUTING_TESTS
+        .onAppear { RoutingProbe.start() }
+        #endif
+    }
+}
+
+// Keep the web page in its original hierarchy on a warm launch. A new request
+// remains in QuickRoute until its owning scene can actually present the editor.
+private struct ComposerHost: UIViewControllerRepresentable {
+    let entry: QuickEntry?
+    let active: Bool
+    let finish: (QuickEntry, Bool) -> Void
+
+    func makeUIViewController(context: Context) -> Presenter { Presenter() }
+    func updateUIViewController(_ controller: Presenter, context: Context) {
+        controller.request = self
+        controller.presentIfReady()
+    }
+
+    final class Presenter: UIViewController {
+        var request: ComposerHost?
+        private var showing: UUID?
+        private var waiting = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            NotificationCenter.default.addObserver(self, selector: #selector(presentIfReady),
+                name: UIApplication.didBecomeActiveNotification, object: nil)
         }
-        .alert("Já existe um rascunho aberto", isPresented: $route.occupied) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("O texto existente foi mantido. Salve ou feche antes de abrir outro.") }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            presentIfReady()
+        }
+
+        @objc func presentIfReady() {
+            guard let request, request.active, let entry = request.entry, showing == nil, !waiting,
+                  let window = viewIfLoaded?.window, window.windowScene?.activationState == .foregroundActive,
+                  var top = window.rootViewController else { return }
+            while let next = top.presentedViewController { top = next }
+            if let transition = top.transitionCoordinator, top.isBeingDismissed || top.isBeingPresented {
+                waiting = true
+                if transition.animate(alongsideTransition: nil, completion: { [weak self] _ in
+                    self?.waiting = false
+                    self?.presentIfReady()
+                }) { return }
+                waiting = false
+            }
+            guard top.viewIfLoaded?.window === window else { return }
+            showing = entry.id
+            let editor = QuickComposer(entry: entry) { [weak self, weak top] sent in
+                guard let self, self.showing == entry.id else { return }
+                top?.dismiss(animated: true) {
+                    self.request?.finish(entry, sent)
+                    self.showing = nil
+                }
+            }
+            let host = UIHostingController(rootView: editor)
+            host.overrideUserInterfaceStyle = window.traitCollection.userInterfaceStyle
+            host.modalPresentationStyle = .fullScreen
+            host.isModalInPresentation = true
+            top.present(host, animated: false)
+        }
     }
 }

@@ -38,6 +38,9 @@ const script=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
     assert.equal(await p.evaluate(()=>taps),1);
     assert(!await p.evaluate(()=>actions.includes('sent')));
     await p.evaluate(()=>document.querySelector('[data-testid=toast]').innerText='Your post was sent.');
+    await p.waitForTimeout(100);
+    assert(!await p.evaluate(()=>actions.includes('sent')));
+    await p.evaluate(()=>document.querySelector('[data-testid=toast]').insertAdjacentHTML('beforeend',' <a href="/tester/status/42">View</a>'));
     await p.waitForFunction(()=>actions.includes('sent'));
     await p.goto('https://x.com/compose/post');
     await p.locator('button').tap();

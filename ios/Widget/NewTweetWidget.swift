@@ -18,7 +18,7 @@ private struct NewTweetView: View {
     @Environment(\.widgetFamily) private var family
     private let blue = Color(red: 0.11, green: 0.61, blue: 0.94)
     private func destination(_ action: TweetAction) -> URL {
-        URL(string: "espeluncatwitter://compose/" + action.rawValue)!
+        URL(string: "espeluncatwitter://compose/widget/" + action.rawValue)!
     }
 
     @ViewBuilder private var content: some View {
@@ -30,9 +30,11 @@ private struct NewTweetView: View {
                     Image("TwitterBird").resizable().scaledToFit().frame(width: 38, height: 34)
                     Spacer(minLength: 0)
                     Text("Novo Tweet").font(.headline).minimumScaleFactor(0.7).lineLimit(1)
-                    Label("Escrever", systemImage: "square.and.pencil")
-                        .font(.caption.bold()).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 7).background(blue, in: Capsule())
+                    Link(destination: destination(.write)) {
+                        Label("Escrever", systemImage: "square.and.pencil")
+                            .font(.caption.bold()).foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(blue, in: Capsule())
+                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if family == .systemMedium {
                     Divider()
