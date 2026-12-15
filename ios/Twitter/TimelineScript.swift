@@ -23,10 +23,26 @@ enum TimelineScript {
   const stats = { removed:0, breaks:0, failed:0, reordered:0, duplicates:0, suggestions:0 };
   let options = { hidePromoted:true, hidePremium:true, preferFollowing:true, hideRecommendations:true };
   const shares = new Map(), chronological = new Map();
+  const received=new Map();
+  let revision=0, windowIDs=[];
+  function clearLatest() {
+    windowIDs=[];
+    chronological.clear(); received.clear();
+    if(document.documentElement) delete document.documentElement.dataset.classicLatest;
+  }
+  function invalidate() {
+    clearLatest();
+    shares.clear(); media.clear(); byAsset.clear();
+  }
+  function batch() {
+    const root=document.documentElement, owner=root?.dataset.classicAccount;
+    if(!owner || !/^\/home\/?$/.test(location.pathname) || !['following','recent'].includes(root.dataset.classicFeed)) return null;
+    return {owner,revision,windowIDs,tweets:[...received.values()].slice(-250)};
+  }
   window.__classicTimeline = {
     stats, lookup:id => media.get(id), assetKey, forAsset:key => byAsset.get(key),
     share:id => shares.get(id), recent:id => chronological.has(id),
-    clearShares() { shares.clear(); chronological.clear(); media.clear(); byAsset.clear(); },
+    clearShares:invalidate, clearLatest, batch,
     update:next => { options = {...options,...next}; }
   };
   function eligible(raw) {
@@ -146,6 +162,29 @@ enum TimelineScript {
     const by = tweet.core?.user_results?.result;
     return {entry,id,time,source,by:by?.core?.screen_name || by?.legacy?.screen_name};
   }
+  // Only collect display fields from unambiguous timeline entries. Never store the response object.
+  function collect(v) {
+    const item=v.entry.content?.itemContent;
+    const result=item?.tweet_results?.result;
+    const eventTweet=result?.tweet || result;
+    const original=eventTweet?.legacy?.retweeted_status_result?.result;
+    const target=original?.tweet || original || eventTweet;
+    const user=target?.core?.user_results?.result;
+    const handle=user?.core?.screen_name || user?.legacy?.screen_name;
+    const name=user?.core?.name || user?.legacy?.name || '';
+    const text=target?.note_tweet?.note_tweet_results?.result?.text ?? target?.legacy?.full_text;
+    const status=target?.rest_id || target?.legacy?.id_str;
+    if(!/^\w{1,15}$/.test(handle||'') || !/^\d{1,22}$/.test(status||'') || typeof text!=='string' ||
+       typeof name!=='string' || eventTweet?.__typename==='TweetUnavailable' ||
+       result?.__typename==='TweetWithVisibilityResults' || original?.__typename==='TweetWithVisibilityResults' ||
+       target?.legacy?.possibly_sensitive || target?.legacy?.withheld_in_countries?.length ||
+       eventTweet?.legacy?.retweeted_status_id_str && !original || commercial(v.entry) ||
+       item?.isRecommendation || item?.is_recommendation) return;
+    const author=(v.source && v.by ? '@'+v.by+' ↻ ' : '')+name+' @'+handle;
+    if(windowIDs.length<250)windowIDs.push(v.id);
+    index(received,v.id,{id:v.id,time:v.time,path:'/'+handle+'/status/'+status,
+      text:text.slice(0,3000),author:author.slice(0,140)},250);
+  }
   // Respect the site's cursor boundaries, conversation modules and slot ranks.
   // Never suppress a later response wholesale: React may be rebuilding a page.
   function order(list) {
@@ -164,6 +203,7 @@ enum TimelineScript {
       for (const v of run) {
         output.push(v.entry);
         index(chronological,v.id,true,600);
+        collect(v);
         if (v.source && v.by) index(shares,v.source+'@'+v.by.toLowerCase(),{id:v.id,time:v.time},400);
       }
       run = [];
@@ -191,8 +231,15 @@ enum TimelineScript {
       if (latest(url)) {
         const home = data?.data?.home;
         const instructions = home?.home_timeline_urt?.instructions ?? home?.timeline?.instructions ?? data?.instructions ?? data?.data?.instructions;
+        let changed=false;
+        windowIDs=[];
         if (Array.isArray(instructions)) for (const instruction of instructions) {
-          if (Array.isArray(instruction?.entries)) order(instruction.entries);
+          if (Array.isArray(instruction?.entries)) { order(instruction.entries); changed=true; }
+          else if(instruction?.entry) { order([instruction.entry]); changed=true; }
+        }
+        if (changed && document.documentElement) {
+          document.documentElement.dataset.classicLatest=String(++revision);
+          document.dispatchEvent(new Event('classic-latest'));
         }
       }
     } catch { stats.failed++; }
@@ -215,10 +262,12 @@ enum TimelineScript {
       const wait = Number(retry)*1000 || Date.parse(retry)-Date.now() || 0;
       const count = Math.min(6,Number(root.dataset.classicFailures || 0)+1);
       root.dataset.classicFailures = String(count);
+      root.dataset.classicStatus = String(status);
       root.dataset.classicRetry = String(Math.max(Number(root.dataset.classicRetry || 0),
         Date.now()+Math.max(wait,(status === 429 ? 60000 : 15000)*2**(count-1))));
     } else if (status >= 200 && status < 300) {
       delete root.dataset.classicFailures;
+      delete root.dataset.classicStatus;
     }
   }
   if (window.Response) {

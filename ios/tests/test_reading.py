@@ -1,3 +1,8 @@
+import json
+import os
+import plistlib
+import time
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -5,6 +10,14 @@ import unittest
 from pathlib import Path
 
 IOS = Path(__file__).resolve().parents[1]
+
+
+MODULES = ["TimelineRuntime", "HomeReader", "HeaderScript", "TimelineScript", "PlaybackScript",
+           "MediaPageScript", "ClassicPageScript", "BatchScript", "ReadingScript", "NavigationScript"]
+
+
+def simulator(*args, timeout=90):
+    return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
 class ReadingTests(unittest.TestCase):
@@ -15,6 +28,60 @@ class ReadingTests(unittest.TestCase):
             subprocess.run(["swiftc", "-swift-version", "5", IOS / "Twitter/ReadingCache.swift",
                             IOS / "tests/ReadingTests.swift", "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=10)
+
+    @unittest.skipUnless(platform.system() == "Darwin", "Requer AppKit e WKWebView do macOS")
+    def test_automatic_webkit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "webkit-tests"
+            subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-D", "DEBUG", "-target",
+                            platform.machine() + "-apple-macosx14.0",
+                            *[IOS / "Twitter" / (name + ".swift") for name in MODULES],
+                            IOS / "tests/TimelineWebKitTests.swift", "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=80)
+
+    @unittest.skipUnless(platform.system() == "Darwin" and
+                         (os.getenv("GITHUB_ACTIONS") or os.getenv("TEST_IPHONE_SIMULATOR")),
+                         "Requer simulador iOS no Actions ou TEST_IPHONE_SIMULATOR=1")
+    def test_simulator_webkit(self):
+        # Never install on a developer's simulator. Create a disposable one with an installed runtime.
+        devices = json.loads(simulator("list", "devices", "available", "-j"))["devices"]
+        candidates = [(rt, d["deviceTypeIdentifier"]) for rt, group in devices.items()
+                      if ".iOS-" in rt and int(rt.split(".iOS-")[1].split("-")[0]) >= 17
+                      for d in group if ".iPhone-" in d.get("deviceTypeIdentifier", "")]
+        if not candidates:
+            self.skipTest("Nenhum runtime iOS com iPhone disponível")
+        runtime, kind = max(candidates)
+        print("Testing iPhone simulator", runtime, kind, flush=True)
+        identifier = "social.espelunca.fixture.reading"
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "Fixture.app"
+            app.mkdir()
+            (app / "Info.plist").write_bytes(plistlib.dumps(dict(
+                CFBundleExecutable="Fixture", CFBundleIdentifier=identifier, CFBundleName="Fixture",
+                CFBundlePackageType="APPL", CFBundleVersion="1", CFBundleShortVersionString="1.0",
+                MinimumOSVersion="17.0", UIDeviceFamily=[1], UILaunchScreen={})))
+            files = MODULES + ["ReadingStore", "ReadingCache"]
+            sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
+            subprocess.run(["xcrun", "swiftc", "-sdk", sdk, "-swift-version", "5",
+                            "-D", "DEBUG", "-D", "TIMELINE_FIXTURE", "-target",
+                            platform.machine() + "-apple-ios17.0-simulator",
+                            *[IOS / "Twitter" / (name + ".swift") for name in files],
+                            IOS / "tests/TimelineWebKitTests.swift", "-o", app / "Fixture"], check=True)
+            udid = simulator("create", "ReadingFixture", kind, runtime)
+            try:
+                simulator("bootstatus", udid, "-b", timeout=240)
+                simulator("install", udid, str(app))
+                simulator("launch", udid, identifier)
+                log = Path(simulator("get_app_container", udid, identifier, "data")) / "Documents/fixture.log"
+                for _ in range(90):
+                    output = log.read_text() if log.exists() else ""
+                    if "PASS" in output or "ERROR" in output or "No automatic" in output:
+                        break
+                    time.sleep(1)
+                print("iOS WKWebView", output, flush=True)
+                self.assertIn("PASS", output)
+            finally:
+                simulator("delete", udid)
 
     def test_all_page_scripts_parse(self):
         for file in (IOS / "Twitter").glob("*Script.swift"):

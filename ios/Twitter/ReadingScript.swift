@@ -1,4 +1,4 @@
-// Isolated WKContentWorld. Only the normalized, visible home rows cross the bridge.
+// Isolated WKContentWorld. Only normalized home data and reading state cross the bridge.
 enum ReadingScript {
     static let source = #"""
 (() => {
@@ -29,6 +29,16 @@ enum ReadingScript {
   let owner, anchor, head, gap, lost, loading, wasActive = false, signedOut = false, awaitingRows=false;
   let frame, saveTimer, scrollTimer, userUntil = 0, adjusting = false;
   let nextAttempt=0, retryTimer, flight, held, quiet=0, gapEnd, restoreHeader=false;
+  let due=0, receivedRevision='', readingSource, holdTimer, lastState, signalSeen=false;
+  const trace=(event,details={})=>{
+    if(window.classicDevelopment===true) console.debug('[Timeline]',event,JSON.stringify(details));
+  };
+  trace('initialized',{bridge:!!bridge});
+  function cancelPoll(){
+    clearTimeout(retryTimer);
+    retryTimer=null;
+    due=0;
+  }
   let message = '', messageTimer;
   const unread = new Map(), known = new Map(), dirty = new Map();
   const bar = document.createElement('div');
@@ -49,7 +59,7 @@ enum ReadingScript {
         if (lost) add('Voltar para onde parei',resume);
         if (gap && !control(true)) add('Carregar tweets intermediários',()=>advance(true,true));
         if (unread.size) add(unread.size===1 ? '1 novo tweet' :
-          (unread.size>99?'99+':unread.size)+' novos tweets',openUnread);
+          unread.size+' novos tweets',openUnread);
       }
     }
     if (!items.length) { bar.remove(); return; }
@@ -69,8 +79,9 @@ enum ReadingScript {
     if (!bar.isConnected) document.body?.append(bar);
   }
   function post(body) {
-    try { return Promise.resolve(bridge?.postMessage(body)).catch(()=>null); }
-    catch { return Promise.resolve(null); }
+    const failed=()=>{trace('bridge-failed',{action:body.action});return null;};
+    try { return Promise.resolve(bridge?.postMessage(body)).catch(failed); }
+    catch { return Promise.resolve(failed()); }
   }
   function save() {
     clearTimeout(saveTimer);
@@ -90,7 +101,11 @@ enum ReadingScript {
     unread.clear(); known.clear(); dirty.clear();
     message='';
     window.classicBatch?.clear();
-    flight=held=gapEnd=null;
+    flight=held=gapEnd=readingSource=null;
+    receivedRevision='';
+    signalSeen=false;
+    cancelPoll();
+    clearTimeout(holdTimer);
     nextAttempt=0;
     quiet=0;
     window.classicHeader?.restore(0);
@@ -128,10 +143,7 @@ enum ReadingScript {
     }
     if (!head || newer(newest,head)>0) head=point(newest);
     for (const map of [known,dirty,unread]) while (map.size>600) map.delete(map.keys().next().value);
-    if (changed) {
-      scheduleSave();
-
-    }
+    if (changed) scheduleSave();
   }
   function capture(list) {
     const r=list.find(visible);
@@ -149,7 +161,9 @@ enum ReadingScript {
     if (Math.abs(delta)>0.75) {
       adjusting=true;
       window.classicHeader?.correction();
+      const initial=top(r);
       window.scrollBy({top:delta,behavior:'instant'});
+      trace('align',{anchor:r.id,before:initial,after:top(r),target:offset});
       requestAnimationFrame(()=>{ adjusting=false; });
     }
     return Math.abs(top(r)-offset)<2;
@@ -193,13 +207,14 @@ enum ReadingScript {
     }
   }
   function openUnread() {
+    if(held) consume(held);
     unread.clear();
     render();
   }
   function control(intermediate) {
     const match=intermediate ?
       /^(?:show more (?:tweets|posts)|mostrar mais (?:tweets|posts|publicações)|carregar tweets intermediários)$/i :
-      /^(?:show (?:\d+\+? )?new (?:tweets|posts)|(?:mostrar|ver) (?:\d+\+? )?(?:novos (?:tweets|posts)|novas publicações)|load new (?:tweets|posts))$/i;
+      /^(?:(?:show|mostrar|ver) \d+\+? (?:tweets?|posts?|publicações)|show (?:\d+\+? )?new (?:tweets|posts)|(?:mostrar|ver) (?:\d+\+? )?(?:novos (?:tweets|posts)|novas publicações)|load new (?:tweets|posts))$/i;
     return [...document.querySelectorAll('main :is(button,[role="button"]),[data-testid="primaryColumn"] :is(button,[role="button"])')]
       .find(el=>!el.closest('article,nav,form,[hidden],[role="dialog"],[aria-hidden=true],[data-classic-ad-hidden],[data-testid="sidebarColumn"]') &&
         !el.matches(':disabled,[aria-disabled=true]') && (el.hasAttribute("data-classic-live-count") || el.getBoundingClientRect().height>0) &&
@@ -213,52 +228,89 @@ enum ReadingScript {
     if(target===control(false)) {
       e.preventDefault(); e.stopImmediatePropagation();
       openUnread();
-      if(held) consume(held);
     } else if(target===control(true) && (!navigator.onLine || Date.now()<Number(root.dataset.classicRetry||0))) {
       e.preventDefault(); e.stopImmediatePropagation();
     }
   },true);
   function scheduleBatch() {
-    clearTimeout(retryTimer);
-    if(!owner || !bridge || blocked() || !active() || !navigator.onLine || flight || !window.classicBatch ||
-        root.dataset.classicFeed!=='recent') return;
-    if(!nextAttempt) nextAttempt=Date.now()+60000;
-    const until=Math.max(nextAttempt,Number(root.dataset.classicRetry||0),userUntil);
-    retryTimer=setTimeout(()=>advance(),Math.min(2147483647,Math.max(500,until-Date.now())));
+    if(!owner || !bridge || !active() || !navigator.onLine || flight || !window.classicBatch || document.hidden) {
+      cancelPoll();
+      return;
+    }
+    const now=Date.now(), server=Number(root.dataset.classicRetry||0);
+    if(!nextAttempt) nextAttempt=now+30000;
+    const until=Math.max(nextAttempt,server);
+    if(retryTimer && due===until) return;
+    cancelPoll();
+    due=until;
+    trace('scheduled',{delay:Math.max(0,until-now),status:Number(root.dataset.classicStatus||0)});
+    retryTimer=setTimeout(()=>{retryTimer=null;due=0;advance();},Math.min(2147483647,Math.max(0,until-now)));
   }
   function consume(batch) {
-    if(batch?.owner!==owner || !active() || root.dataset.classicFeed!=='recent') return 0;
-    if(Date.now()<userUntil || blocked() || loading) { held=batch; return 0; }
-    held=null;
+    if(!batch || batch.owner!==owner || !active() || !Array.isArray(batch.tweets)) return 0;
+    const hold=()=>{
+      const union=new Map();
+      for(const row of [...(held?.tweets||[]),...batch.tweets]) if(validID(row?.id)) union.set(row.id,row);
+      held={owner,windowIDs:batch.windowIDs,tweets:[...union.values()].sort((a,b)=>newer(b,a)).slice(0,250)};
+      clearTimeout(holdTimer);
+      if(Date.now()<userUntil) holdTimer=setTimeout(()=>{if(held)consume(held);},userUntil-Date.now()+40);
+      return 0;
+    };
+    if(Date.now()<userUntil || blocked() || loading) return hold();
     const before=rows(), lastHead=head;
-    if(!lastHead || !before.length || !Array.isArray(batch.tweets)) return 0;
-    const added=window.classicBatch?.merge(owner,before,batch,lastHead) || 0;
-    if(!added) return 0;
-    const first=batch.tweets.filter(r=>validID(r?.id) && r.time>0).sort(newer)[0];
+    if(!lastHead || !before.length) return hold();
+    held=null;
+    const anchored=before.find(x=>x.id===anchor?.id);
+    const y=anchored && top(anchored);
+    const report=window.classicBatch?.merge(owner,before,batch,lastHead);
+    if(!report) return 0;
+    if(!report.added) { trace('merge',report);return 0; }
+    const current=Array.isArray(batch.windowIDs)?new Set(batch.windowIDs):null;
+    const windowRows=batch.tweets.filter(r=>validID(r?.id) && r.time>0 && (!current || current.has(r.id)));
+    const first=windowRows.sort(newer)[0];
     if(first && newer(first,lastHead)>0 && !gap) { gap=lastHead; gapEnd=point(first); }
-    else if(first && gap && newer(first,gap)<=0) { gap=gapEnd=null; }
+    else if(first && gap && (windowRows.some(r=>r.id===gap.id) ||
+            newer(first,gap)<=0 && (!gapEnd || newer(windowRows.at(-1),gapEnd)>=0))) { gap=gapEnd=null; }
     const list=rows();
     remember(list);
     observe(list);
     reconcile(list);
+    trace('merge',{...report,anchor:anchored?.id,before:y,after:anchored && top(anchored)});
     render();
-    return added;
+    return report.added;
+  }
+  async function drain() {
+    const revision=root.dataset.classicLatest;
+    if(!owner || !revision || receivedRevision===revision || readingSource || !active() || !head || !bridge) return;
+    const request=readingSource=post({action:'received',owner});
+    const batch=await request;
+    if(readingSource!==request) return;
+    readingSource=null;
+    if(batch?.owner===owner && active()) {
+      receivedRevision=String(batch.revision || revision);
+      trace('response',{count:batch.tweets?.length||0});
+      consume(batch);
+      if(revision!==root.dataset.classicLatest) drain();
+    } else trace('source-unavailable');
   }
   async function advance(extended=false,manual=false) {
-    if(!owner || !active() || flight || blocked() || loading || !navigator.onLine ||
-       root.dataset.classicFeed!=='recent' || !window.classicBatch) return;
+    if(!owner || !active() || flight || !navigator.onLine || !window.classicBatch) return;
     const now=Date.now();
-    if(now<Number(root.dataset.classicRetry||0) || (!manual && (now<userUntil || navigator.connection?.saveData))) {
-      nextAttempt=now+30000; scheduleBatch(); return;
+    if(now<Number(root.dataset.classicRetry||0) || blocked() || loading || (!manual && navigator.connection?.saveData)) {
+      nextAttempt=now+15000; scheduleBatch(); return;
     }
-    clearTimeout(retryTimer);
-    const request=flight=post({action:'sample',owner,extended,manual});
+    cancelPoll();
+    const started=performance.now();
+    trace('request',{extended:extended || !!gap,manual});
+    const request=flight=post({action:'sample',owner,extended:extended || !!gap,manual});
     const batch=await request;
     if(flight!==request) return;
     flight=null;
+    trace(batch?.tweets?'sample-returned':'no-response',{count:batch?.tweets?.length||0,retry:batch?.retry||0,elapsedMs:Math.round(performance.now()-started)});
     const added=consume(batch);
-    quiet=added ? 0 : Math.min(quiet+1,2);
-    nextAttempt=Math.max(Number(batch?.retry||0),Date.now()+Math.min(900000,(Number(batch?.interval)||90000)*2**quiet));
+    quiet=added ? 0 : Math.min(quiet+1,3);
+    nextAttempt=Number(batch?.retry)>Date.now() ? Number(batch.retry) :
+        Date.now()+Math.min(600000,(Number(batch?.interval)||45000)*2**quiet);
     if(manual && extended && !added && !held) say('Não há outros tweets disponíveis agora');
     scheduleBatch();
   }
@@ -286,14 +338,22 @@ enum ReadingScript {
       bar.remove();
       return;
     }
-    const original=active() && root.dataset.classicFeed==='recent' && window.classicBatch && owner && control(false);
+    const state=[root.dataset.classicFeed||'outside',!!root.dataset.classicAccount,!!bridge].join('/');
+    if(state!==lastState){trace('feed',{state});lastState=state;}
+    const original=active() && window.classicBatch && control(false);
+    if(original && !signalSeen) {
+      nextAttempt=Math.min(nextAttempt||Infinity,Date.now()+1000);
+      trace('site-indicator');
+    }
+    signalSeen=!!original;
     for(const old of document.querySelectorAll('[data-classic-live-count]')) {
       if(old!==original) old.removeAttribute('data-classic-live-count');
     }
     if(original) original.setAttribute('data-classic-live-count','');
     if (!active()) {
-      clearTimeout(retryTimer);
-      retryTimer=null;
+      cancelPoll();
+      clearTimeout(holdTimer);
+      readingSource=null;
       if (wasActive) { save(); restoreHeader=true; }
       window.classicBatch?.detach();
       flight=held=null;
@@ -318,6 +378,7 @@ enum ReadingScript {
     reconcile(list);
     render();
     if(held) consume(held);
+    drain();
     scheduleBatch();
   }
   function scrollIntent(e) {
@@ -341,14 +402,17 @@ enum ReadingScript {
   document.addEventListener('visibilitychange',()=>document.hidden ? save() : sync());
   window.addEventListener('pagehide',save);
   window.addEventListener('pageshow',sync);
-  window.addEventListener('online',sync);
+  window.addEventListener('online',()=>{nextAttempt=Date.now()+1000;sync();});
+  window.addEventListener('focus',sync);
+  document.addEventListener('focusout',()=>{if(home())requestAnimationFrame(sync);});
   window.addEventListener('offline',save);
   window.classicReading={
     save, consume,
     refresh(){ save(); return advance(false,true); },
     clear(){
       clearTimeout(saveTimer);
-      clearTimeout(retryTimer);
+      cancelPoll();
+      clearTimeout(holdTimer);
       window.classicBatch?.clear();
       flight=held=null;
       saveTimer=null;

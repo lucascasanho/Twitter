@@ -40,12 +40,21 @@ enum ClassicPageScript {
   const adLabels = new Set(['ad','ads','promoted','sponsored','advertisement','anúncio','anuncio','publicidade','promovido','promovida','patrocinado','patrocinada','impulsionado','impulsionada','boosted']);
   const isHome = () => /^\/home\/?$/.test(location.pathname);
   const isAuth = () => /^\/(i\/flow|login|signup|account\/access)(\/|$)/.test(location.pathname);
-  const tabLabel = e => norm(e.getAttribute('aria-label') || e.innerText || e.textContent);
+  const tabLabel = e => {
+    const label=norm(e.getAttribute('aria-label') || e.innerText || e.textContent);
+    const text=norm(e.innerText || e.textContent);
+    if(e.getAttribute('role')==='tab' && /^(?:following|seguindo|for you|para você)$/.test(text)) {
+      if(/\bpopular\b/.test(label)) return text+' popular';
+      if(/\b(?:recent|latest|recente|recentes)\b/.test(label)) return text+' recent';
+      return text;
+    }
+    return label;
+  };
   const following = new Set(['following','seguindo']);
   const forYou = new Set(['for you','para você']);
   const recent = /^(?:recent|latest|most recent|recente|recentes|mais recentes)$/;
   const popular = /^(?:popular|top|most popular|mais populares)$/;
-  const selected = el => ['aria-selected','aria-checked','aria-pressed'].some(k=>el.getAttribute(k)==='true');
+  const selected = el => ['aria-selected','aria-checked','aria-pressed','aria-current'].some(k=>el.getAttribute(k)==='true');
   const isFollowing = el => following.has(tabLabel(el)) || /^(following|seguindo)[\s,:·-]+(recent|latest|recente|popular|mais recentes)$/.test(tabLabel(el));
   const safeControl = el => !el.closest('article,[role="dialog"],[hidden],[aria-hidden="true"],[contenteditable],form');
   const sortControls = '[role="radio"],[role="tab"],button,[role="button"]';
@@ -76,10 +85,10 @@ enum ClassicPageScript {
     return 'following';
   }
   function account() {
-    const profile = document.querySelector('a[data-testid="AppTabBar_Profile_Link"],a[data-testid="SideNav_Profile_Link"],[data-testid="DashDrawer"] a[data-testid="profile"]');
+    const profile = [...document.querySelectorAll('a[data-testid="AppTabBar_Profile_Link"],a[data-testid="SideNav_Profile_Link"],[data-testid="DashDrawer"] a[data-testid="profile"],nav a:is([aria-label="Profile"],[aria-label="Perfil"])')].find(a=>!a.closest('article,form,[contenteditable]'));
     const handle = profile?.origin === location.origin && profile.pathname.match(/^\/(\w{1,15})\/?$/)?.[1];
     const switcher = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_AccountSwitcher_Button"]');
-    const avatar = document.querySelector('header button [data-testid^="UserAvatar-Container-"],header [data-testid="AppTabBar_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"],[data-testid="SideNav_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"]');
+    const avatar = document.querySelector('[data-testid="TopNavBar"] [data-testid^="UserAvatar-Container-"],header [role="button"] [data-testid^="UserAvatar-Container-"],header button [data-testid^="UserAvatar-Container-"],header [data-testid="AppTabBar_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"],[data-testid="SideNav_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"]');
     return (handle || switcher?.textContent.match(/@(\w{1,15})\b/)?.[1] ||
       avatar?.dataset.testid.match(/^UserAvatar-Container-(\w{1,15})$/)?.[1] || '').toLowerCase();
   }
@@ -88,7 +97,7 @@ enum ClassicPageScript {
     let confirmed = false;
     if (active) for (const row of document.querySelectorAll('main article,[data-testid="primaryColumn"] article')) {
       if (row.parentElement.closest('article,[role="dialog"],[data-testid="sidebarColumn"],[data-classic-ad-hidden]') || row.matches('[data-classic-ad-hidden]')) continue;
-      const time = [...row.querySelectorAll('a[href] time')].find(e=>!e.closest('[data-testid="quoteTweet"],[data-testid="card.wrapper"],[data-testid="tweetText"],div[role="link"]'));
+      const time = [...row.querySelectorAll('a[href] time')].find(e=>!e.closest('[data-testid="quoteTweet"],[data-testid="card.wrapper"],[data-testid="tweetText"]'));
       const link = time?.closest('a');
       const source = link?.origin === location.origin && link.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1];
       const context = row.querySelector('[data-testid="socialContext"]');
@@ -284,7 +293,6 @@ enum ClassicPageScript {
       if (opt.hideRecommendations) rules.push('[data-testid="whoToFollow"]');
       if (opt.hidePremium) rules.push('[data-testid="premiumBanner"],[data-testid="premiumPrompt"],:is([role="menu"],[data-testid="DashDrawer"]) a:is([href^="/i/premium_sign_up"],[href^="/i/verified-choose"],[href="/i/premium"]),[data-testid="premium-upsell"],[data-testid="premiumUpsell"],[data-testid="subscriptionsUpsell"],[data-testid="super-upsell"],[data-testid="premium-signup"],nav a[href="/i/premium_sign_up"],nav a[href="/i/verified-choose"],nav a[href="/i/premium"],[data-testid="sidebarColumn"] a[href="/i/premium_sign_up"],[data-testid="sidebarColumn"] a[href="/i/verified-choose"],[data-testid="SideNav_Premium_Link"]');
       if (opt.hidePromoted) rules.push('[data-testid="promoteTweet"],[data-testid="promoteTweetButton"],[data-testid="promotePost"]');
-      document.documentElement.toggleAttribute('data-classic-brand',opt.classicTerms && isHome());
     }
     let css = rules.length ? rules.join(',\n') + '{display:none!important}' : '';
     // Keep a measurable zero-height box for virtual list ResizeObservers.
@@ -300,11 +308,11 @@ enum ClassicPageScript {
     setCSS();
     filterAds();
     const root = document.documentElement;
-    if (isAuth()) root.removeAttribute('data-classic-brand');
     const viewer = isAuth() || location.pathname==='/logout' ? '' : account();
     root.dataset.classicViewer = viewer;
     document.dispatchEvent(new Event('classic-navigation'));
     if (!isHome()) {
+      if(root.dataset.classicLatest) window.__classicTimeline?.clearLatest?.();
       if (isAuth() || location.pathname === '/logout') {
         lastAccount='';
         window.__classicTimeline?.clearShares();
@@ -324,7 +332,9 @@ enum ClassicPageScript {
     if (owner) lastAccount = owner;
     root.dataset.classicAccount = owner;
     const state = root.dataset.classicFeed = chooseFeed();
-    if (identifyRows(['recent','following'].includes(state)) && state==='following') root.dataset.classicFeed='recent';
+    if(state==='manual' || state==='popular') window.__classicTimeline?.clearLatest?.();
+    const verified=identifyRows(['recent','following'].includes(state));
+    if(state==='following' && (verified || (root.dataset.classicLatest && window.__classicTimeline?.batch?.()?.tweets?.length))) root.dataset.classicFeed='recent';
     document.dispatchEvent(new Event('classic-feed'));
   }
   function schedule() {
@@ -380,7 +390,8 @@ enum ClassicPageScript {
       }
     }
     if (relevant) schedule();
-  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-expanded','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
+  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-current','aria-expanded','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
+  document.addEventListener('classic-latest',schedule);
   window.addEventListener('popstate',schedule);
   schedule();
 })();

@@ -123,12 +123,20 @@ final class ReadingStore: NSObject, ObservableObject, WKScriptMessageHandlerWith
             if action == "clear" { reader.stop(); perform(action, reply: replyHandler) } else { replyHandler(true, nil) }
             return
         }
-        guard ["read","save","open","sample"].contains(action), let owner = body["owner"] as? String, ReadingCache.valid(owner) else {
+        guard ["read","save","open","sample","received"].contains(action), let owner = body["owner"] as? String, ReadingCache.valid(owner) else {
             replyHandler(false, nil)
             return
         }
+        if action == "received", let page = view {
+            Task { @MainActor in
+                let batch = await TimelineRuntime.received(in: page, owner: owner)
+                if let batch, page === view { replyHandler(batch, nil) }
+                else { replyHandler(false, nil) }
+            }
+            return
+        }
         if action == "sample" {
-            guard view?.url?.path == "/home", message.frameInfo.securityOrigin.host == "x.com" else { replyHandler(false, nil); return }
+            guard view?.url?.path == "/home" else { replyHandler(false, nil); return }
             let extended = body["extended"] as? Bool == true
             Task { @MainActor in
                 let result = await reader.sample(owner: owner, extended: extended)

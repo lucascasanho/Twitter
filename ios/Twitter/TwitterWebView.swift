@@ -141,13 +141,7 @@ struct TwitterWebView: UIViewRepresentable {
 
         func installScripts(on controller: WKUserContentController, options: String) {
             controller.removeAllUserScripts()
-            let start = PlaybackScript.source + "\n" + TimelineScript.source + "\nwindow.__classicTimeline?.update(\(options));"
-            let end = MediaPageScript.source + "\n" + ClassicPageScript.source
-                + "\nwindow.__TWITTER_CLASSIC__?.update(\(options),false);"
-            controller.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            controller.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            controller.addUserScript(WKUserScript(source: HeaderScript.source + "\n" + BatchScript.source + "\n" + ReadingScript.source + "\n" + NavigationScript.source, injectionTime: .atDocumentEnd,
-                                                   forMainFrameOnly: true, in: .defaultClient))
+            TimelineRuntime.install(on: controller, options: options)
             controller.addUserScript(WKUserScript(source: ComposerScript.source, injectionTime: .atDocumentEnd,
                                                    forMainFrameOnly: true, in: .defaultClient))
             if observing {

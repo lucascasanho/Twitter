@@ -114,7 +114,7 @@ const script=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
     assert.equal(await pos(),-27,'200 more');
     assert.equal(await page.locator('[data-classic-head=away]').count(),3);
     assert.equal(await page.locator('[data-classic-extra]').count(),203);
-    assert.match(await page.innerText('#classic-reading'),/99\+ novos tweets/);
+    assert.match(await page.innerText('#classic-reading'),/203 novos tweets/);
     await page.evaluate(()=>{window.dispatchEvent(new Event('touchmove'));window.scrollBy(0,-150);});
     await settle();
     assert.equal(await page.locator('[data-classic-head=away]').count(),0);
