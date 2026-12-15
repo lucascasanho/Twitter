@@ -2,6 +2,34 @@
 
 Aplicativo pessoal independente para iPhone, com identidade clássica do Twitter. O app é um invólucro SwiftUI/WebKit do site x.com, não uma implementação nativa do X API.
 
+## Versão 0.9.0 · build 14
+
+### Composição e confirmação
+
+O [WidgetKit entrega a URL da ação](https://developer.apple.com/documentation/widgetkit/linking-to-specific-app-scenes-from-your-widget-or-live-activity) ao app principal. **Escrever** usa `espeluncatwitter://compose/widget/write`. A versão antiga sem o segmento widget permanece aceita. QuickRoute valida a ação, rejeita dados adicionais e mantém uma solicitação até o encerramento pelo ID correspondente. O controle de iOS 18 usa OpenIntent. Atalhos, controle, app e widget têm origens distintas.
+
+O app usa uma única cena SwiftUI. A conexão inicial registra a URL antes de ativar a home. A entrega por onOpenURL usa a mesma rota. ComposerHost acompanha janela, controlador superior, transição e primeiro plano. A página existente fica na hierarquia quando o app já está aberto. O editor rápido usa um UITextView e o espaço disponível no SwiftUI. O teclado oculta os comandos secundários. O campo acompanha a seleção na mudança de tamanho. Nas duas páginas web, KeyboardPage usa keyboardLayoutGuide e elimina a compensação sobreposta de área segura. Não aplicar deslocamento fixo ou alterar o scroll da página ao digitar.
+
+O original fica no editor rápido durante a confirmação. A transferência para o editor oficial vazio requer toque, aceita um anexo compatível até 8 MiB e usa a sessão padrão do WebKit. **Tweetar** pertence ao site. PublishScript observa o toque real e exige um novo aviso reconhecido com link local de status. Trata-se da confirmação visível do site. Sem ela, inclusive em uma navegação completa ou após mudança de marcação, não há confirmação independente do servidor. Não reenviar automaticamente. Uma alteração feita só no site pode se perder se o usuário decidir voltar. O fluxo frio do widget termina em **Tweet enviado** com a opção de abrir a timeline. No fluxo quente reaparece a página anterior. O app não força a tela inicial. O controle, os atalhos e a extensão de compartilhamento não dispõem de uma operação autorizada de publicação em segundo plano.
+
+### Compositor, leitura e menu
+
+ComposerScript acompanha o editor ativo, a barra, o menu e a folha compacta com Cancelar. Tem prioridade a revisão que o site oferecer. Quando só há imagem, a revisão complementar chama ReviewModel no mundo isolado do WebKit. Revisar e Encurtar usam o chat oficial visível após escolha explícita. O texto é enviado ao Grok, sujeito à sessão, às regras da conta e à interface oferecida. A comparação é local. Aplicar confere o editor, página, conteúdo e versão da edição. O usuário pode desfazer enquanto a sugestão continuar intacta. O corretor local não comprova acesso ao serviço.
+
+IndicatorScript é registrado antes da delegação de eventos da página. Ele identifica os avisos inclusive quando montados fora da coluna principal e descarta a ação de navegação. ReadingScript consome o lote retido quando permitido, dispensa a contagem e adianta a próxima consulta elegível. O comando intencional de ir ao topo e a paginação permanecem independentes. Os limites, o cache e a estratégia de inserção da [versão anterior](#versão-081--build-13) continuam vigentes.
+
+O perfil ativo identifica as contagens provenientes da própria página, de respostas já lidas ou de links numéricos do perfil. O cache em memória mantém até três contas por documento por cinco minutos desde a atualização. O logout invalida os dados. A abertura do menu não inicia requisição. Contagens indisponíveis ou abreviadas não são estimadas. Os links completos são exibidos em português brasileiro. Os controles de instalação reconhecidos, seus contêineres exclusivos e separadores deixam o fluxo de layout. O filtro preserva controles vizinhos e conteúdo de terceiros. O site pode introduzir novos formatos.
+
+### Passkeys
+
+O X [oferece chaves de acesso](https://help.x.com/pt/managing-your-account/how-to-use-passkey). O login deste projeto é o site oficial no WKWebView. A [Apple exige associação ao domínio da relying party](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) para WebAuthn no WKWebView e para um provedor de credenciais da plataforma. Em 15/12/2026, as listas webcredentials de [x.com](https://x.com/.well-known/apple-app-site-association) e [twitter.com](https://twitter.com/.well-known/apple-app-site-association) não autorizavam o bundle social.espelunca.twitter. É necessário que o serviço reconheça o identificador de aplicação com a equipe correta. Nenhum desafio WebAuthn da conta foi inspecionado para supor um RP ID exato.
+
+O IPA é entregue sem perfil ou entitlements assinados. Adicionar um domínio à assinatura pessoal não muda as associações do servidor. ASAuthorizationController e ASAuthorizationPlatformPublicKeyCredentialProvider também exigiriam um fluxo legítimo de desafio e verificação pelo serviço. Não foi identificado um retorno autorizado de [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) para estabelecer esta sessão WebKit. O esquema do widget só trata composição. Uma sessão no navegador não é transferida por este cliente. Login e segundo fator continuam sob controle do site. Não há botão biométrico substituto nem coleta de credenciais.
+
+### Reprodução
+
+Execute `python3 -m unittest discover -s ios/tests -v` e `node ios/tests/test_classic_dom.cjs`. Com WebKit do Playwright, rode `node ios/tests/webkit_indicator.cjs`, `node ios/tests/webkit_composer.cjs`, `node ios/tests/webkit_drawer.cjs` e `node ios/tests/webkit_quick.cjs`. Use `node ios/tests/webkit_indicator.cjs 6dd5c1d` para reproduzir a falha anterior. O teste em simulador temporário compila os fontes Swift do app com ROUTING_TESTS e valida a URL, o processo, a janela, o foco e a retenção do rascunho. O toque físico na extensão, a sessão, o servidor e a assinatura posterior seguem o [roteiro de instalação](INSTALL-WINDOWS.md#versão-090--build-14).
+
 ## Versão 0.8.1 · build 13
 
 A [implementação estudada do Ice Cubes](https://github.com/Dimillian/IceCubesApp/blob/98098b9c4b5928f89f338203193c2bf40ab7f38c/Packages/Timeline/Sources/Timeline/View/TimelineViewModel.swift#L378-L418) insere itens no início da fonte, trata lacunas e mantém IDs pendentes e visíveis. Aqui o site controla a lista virtual. A adaptação mantém as células do site intactas e acrescenta as linhas faltantes em um contêiner irmão. Uma lista SwiftUI independente precisaria reproduzir paginação, mídia, interações e mudanças de conta a partir de uma fonte completa que o projeto não possui. A prévia vinculada ao tweet permite preservar os controles existentes.

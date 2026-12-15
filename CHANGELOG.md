@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 0.9.0 · build 14
+
+- Rota de composição por cena, preservação da origem e do editor aberto, foco nativo e encerramento do fluxo do widget condicionado ao retorno do site.
+- Layout do teclado com área de edição redimensionável e proteção da seleção.
+- Revisão contextual no compositor e no submenu, com prioridade para a ação original e verificação de edições concorrentes.
+- Interceptação antecipada do aviso de novos tweets, mantendo independentes o carregamento incremental e o comando intencional de ir ao topo.
+- Contagens por conta e filtros reversíveis para promoções de instalação no menu.
+- Testes de rotas em simulador, novos cenários WebKit e inspeção do pacote, da extensão e dos App Intents. Login preservado. Restrições de passkeys documentadas.
+
 ## 0.8.1 · build 13
 
 - Integração das respostas recentes da página e do leitor auxiliar com inserção por ID, preservação da âncora e controle de lacunas por lote.

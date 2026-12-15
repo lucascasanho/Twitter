@@ -3,6 +3,14 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.9.0 · build 14
+
+O widget **Novo Tweet → Escrever** pede um único editor rápido. Um rascunho aberto tem prioridade. Para publicar, toque em **Continuar**, confira a conta no site, escolha **Inserir texto** ou **Inserir texto e mídia no X** e confira o conteúdo antes de tocar em **Tweetar**. O app só conclui a partir de uma nova confirmação do site com link para a publicação. Se o resultado for incerto, confira o perfil antes de repetir.
+
+A revisão acompanha a barra do compositor e o menu de imagens. A sugestão depende do acesso da conta ao Grok. No menu lateral, os números aparecem quando a página fornece os dois valores da conta. Na home, o toque no aviso de novos tweets reconhecido dispensa o aviso e pode adiantar a verificação. O leitor não força a aba nem abre o seletor de ordem.
+
+Use o **IPA completo** para testar o widget. Confira o commit em **Configurações → Sobre**. Consulte a [arquitetura e os limites de autenticação](ios/README.md#versão-090--build-14), o [roteiro no iPhone](ios/INSTALL-WINDOWS.md#versão-090--build-14) e as [evidências](AGENTS.md#090--build-14--15122026). O login continua na página oficial. O cliente personalizado não tem associação para passkeys do X.
+
 ## Versão 0.8.1 · build 13
 
 Em **Seguindo**, o leitor agora pode inserir tweets de respostas cronológicas antes de o site montar as células. As prévias aparecem acima da leitura e abrem o tweet completo. O indicador dispensa as novidades sem ir ao topo. O passarinho de 24 pontos usa o azul clássico #1DA1F2 e é preparado no início do documento.
