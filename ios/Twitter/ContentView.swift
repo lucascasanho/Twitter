@@ -256,6 +256,9 @@ struct ContentView: View {
                             "Versão",
                             value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Desconhecida"
                         )
+                        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+                        let revision = Bundle.main.object(forInfoDictionaryKey: "TwitterSourceRevision") as? String ?? ""
+                        LabeledContent("Build", value: build + (revision.count == 40 ? " · " + String(revision.prefix(12)) : " · local"))
                         if let creditsURL = URL(string: "https://github.com/lucascasanho/Twitter/blob/development/THIRD_PARTY_NOTICES.md") {
                             Link("Créditos e licenças", destination: creditsURL)
                         }

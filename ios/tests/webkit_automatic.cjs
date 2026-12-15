@@ -108,4 +108,3 @@ const payload=entries=>({data:{home:{home_timeline_urt:{instructions:[{entries}]
     console.log('Automatic responses, gap, pagination, return, deduplication and anchored reads passed. Auxiliary requests:',sampleCount);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
-
