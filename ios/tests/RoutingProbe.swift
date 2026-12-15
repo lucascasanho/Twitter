@@ -11,13 +11,14 @@ enum RoutingProbe {
     static func start() {
         if running { return }
         running = true
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let file = folder.appendingPathComponent("route.log")
+        try? "app-init".write(to: file, atomically: true, encoding: .utf8)
         Task {
-            let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let file = folder.appendingPathComponent("route.log")
             var draftID: UUID?
             var typed = false
             var last = ""
-            for _ in 0..<800 {
+            for _ in 0..<2400 {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                     .flatMap { $0.windows }.filter { $0.isKeyWindow }
@@ -25,7 +26,7 @@ enum RoutingProbe {
                 let editors = nodes.compactMap { $0 as? UITextView }.filter { $0.accessibilityIdentifier == "QuickTweetEditor" }
                 let request = QuickRoute.shared.entry
                 let active = UIApplication.shared.applicationState == .active
-                var line = "requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
+                var line = "pid=\(ProcessInfo.processInfo.processIdentifier) windows=\(windows.count) requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
                 if let view = editors.first, let entry = request, let range = view.selectedTextRange {
                     if draftID == nil { draftID = entry.id }
                     let caret = view.caretRect(for: range.end)

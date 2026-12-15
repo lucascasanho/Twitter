@@ -106,13 +106,17 @@ class ReadingTests(unittest.TestCase):
         info = dict(CFBundleExecutable="Twitter", CFBundleName="Twitter", CFBundleIdentifier="social.espelunca.twitter",
                     CFBundlePackageType="APPL", CFBundleVersion="14", CFBundleShortVersionString="0.9.0",
                     MinimumOSVersion="16.0", UIDeviceFamily=[1], UILaunchScreen={},
+                    UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False, UISceneConfigurations={}),
                     UIBackgroundModes=["fetch"], BGTaskSchedulerPermittedIdentifiers=["social.espelunca.twitter.unread"],
-                    CFBundleURLTypes=[dict(CFBundleURLSchemes=["espeluncatwitter"])],
+                    CFBundleURLTypes=[dict(CFBundleURLName="social.espelunca.twitter.compose",
+                                           CFBundleURLSchemes=["espeluncatwitter"])],
                     UTExportedTypeDeclarations=[dict(UTTypeIdentifier="social.espelunca.twitter.draft",
+                                                     UTTypeTagSpecification={"public.filename-extension": ["tweetdraft"]},
                                                      UTTypeConformsTo=["public.data"])])
         (app / "Info.plist").write_bytes(plistlib.dumps(info))
         subprocess.run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", sdk, "-swift-version", "5",
-                        "-D", "ROUTING_TESTS", "-target", platform.machine() + "-apple-ios16.0-simulator",
+                        "-D", "ROUTING_TESTS", "-O", "-whole-module-optimization", "-target",
+                        platform.machine() + "-apple-ios16.0-simulator",
                         *sorted((IOS / "Twitter").glob("*.swift")), *sorted((IOS / "Shared").glob("*.swift")),
                         IOS / "tests/RoutingProbe.swift", "-o", app / "Twitter"], check=True)
         return app
@@ -121,6 +125,7 @@ class ReadingTests(unittest.TestCase):
         simulator("install", udid, str(app), timeout=300)
         folder = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))
         log = folder / "Documents/route.log"
+        pid = None
         for step in (1, 2, 3):
             if step == 3:
                 simulator("launch", udid, "com.apple.Preferences")
@@ -128,13 +133,46 @@ class ReadingTests(unittest.TestCase):
             simulator("openurl", udid, "espeluncatwitter://compose/widget/write")
             expected = ["requests=" + str(step), "active=true", "widget=true", "editors=1", "home=false",
                         "focused=true", "visible=true", "same=true", "kept=true"]
-            for _ in range(60):
+            previous = ""
+            for _ in range(90):
                 state = log.read_text() if log.exists() else "No app window"
+                if state != previous:
+                    print("Route transition", state, flush=True)
+                    previous = state
                 if all(e in state for e in expected):
                     break
                 time.sleep(1)
             print("Widget URL", step, state, flush=True)
+            if not all(e in state for e in expected):
+                self.diagnose_route(udid)
             self.assertTrue(all(e in state for e in expected), state)
+            if pid is None:
+                pid = state.split()[0]
+            self.assertEqual(pid, state.split()[0], "App restarted during widget flow")
+
+    @staticmethod
+    def diagnose_route(udid):
+        # Only a fresh, unauthenticated simulator. Never read another device's logs.
+        reports = Path.home() / "Library/Logs/DiagnosticReports"
+        for report in sorted(reports.glob("Twitter-*.ips"))[-3:]:
+            try:
+                data = json.loads(report.read_text().split("\n", 1)[1])
+                if data.get("bundleInfo", {}).get("CFBundleIdentifier") != "social.espelunca.twitter":
+                    continue
+                print("Simulator crash", data.get("exception"), data.get("termination"), data.get("asi"))
+                for thread in data.get("threads", []):
+                    if thread.get("triggered"):
+                        print([frame.get("symbol", frame.get("imageOffset")) for frame in thread["frames"][:24]])
+            except (OSError, ValueError, IndexError):
+                continue
+        predicate = ('process == "Twitter" AND (messageType == error OR messageType == fault OR '
+                     'eventMessage CONTAINS[c] "exception" OR eventMessage CONTAINS[c] "fatal")')
+        try:
+            output = simulator("spawn", udid, "log", "show", "--last", "4m", "--style", "compact",
+                               "--predicate", predicate, timeout=60)
+            print("Simulator errors", output[-5000:], flush=True)
+        except subprocess.SubprocessError:
+            print("No simulator console")
 
     def test_all_page_scripts_parse(self):
         for file in (IOS / "Twitter").glob("*Script.swift"):

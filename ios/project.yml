@@ -32,6 +32,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         TwitterSourceRevision: "${GITHUB_SHA}"
         CFBundleDisplayName: Twitter
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
         CFBundleURLTypes:
           - CFBundleURLName: social.espelunca.twitter.compose
             CFBundleURLSchemes: [espeluncatwitter]

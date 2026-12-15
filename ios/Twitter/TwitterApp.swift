@@ -7,6 +7,9 @@ struct TwitterApp: App {
     @AppStorage("appearance") private var appearance = "system"
 
     init() {
+        #if targetEnvironment(simulator) && ROUTING_TESTS
+        RoutingProbe.start()
+        #endif
         // Ambient mixes with Music and podcasts and respects the silent switch.
         // Let the system activate the session only when playback actually starts.
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
@@ -68,9 +71,6 @@ private struct LaunchView: View {
         }
         .onAppear { activate() }
         .onChange(of: phase) { _ in activate() }
-        #if targetEnvironment(simulator) && ROUTING_TESTS
-        .onAppear { RoutingProbe.start() }
-        #endif
     }
 }
 
