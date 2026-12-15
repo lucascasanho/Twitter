@@ -5,9 +5,8 @@ enum BatchScript {
   'use strict';
   if (location.protocol!=='https:' || location.port || !['x.com','twitter.com','www.x.com','www.twitter.com'].includes(location.hostname) || window.classicBatch) return;
   const root=document.documentElement, pending=new Map(), seen=new Map();
-  let boundary, target;
-  const container=document.createElement('div');
-  container.dataset.classicBatch='';
+  let boundary;
+  const blocks=new Map();
   const organic='main article[data-classic-id],[data-testid="primaryColumn"] article[data-classic-id]';
   const valid=r=>r && /^\d{1,22}$/.test(r.id) && Number.isFinite(r.time) && r.time>0 && r.time<4102444800000 &&
       typeof r.text==='string' && typeof r.author==='string' && /^\/\w{1,15}\/status\/\d{1,22}\/?$/.test(r.path);
@@ -54,28 +53,75 @@ enum BatchScript {
     el.append(author,body,footer);
     return el;
   }
-  function clear(){
-    boundary=target=null;
-    seen.clear(); pending.clear();
-    container.replaceChildren();container.remove();
+  function detach(){
+    for(const block of blocks.values()) block.remove();
+    blocks.clear();
   }
-  function placement(first) {
+  function clear(){
+    boundary=null;
+    seen.clear(); pending.clear();
+    detach();
+  }
+  function placement(first,leading) {
     const cell=first.closest('[data-testid="cellInnerDiv"],li[data-index]') || first;
     const surface=cell.closest('section[role=region],section,[role="region"],[aria-label^="Timeline:"]');
-    if(surface && !surface.querySelector('[role="tablist"]') && surface.parentElement?.closest('main,[data-testid="primaryColumn"]')) return surface;
+    if(leading && surface && !surface.querySelector('[role="tablist"]') && surface.parentElement?.closest('main,[data-testid="primaryColumn"]')) return surface;
     // Flat feeds have no section at all. A virtual grid must move as a unit.
     const parent=cell.parentElement;
     if(!parent) return null;
     if(getComputedStyle(cell).position==='absolute' || getComputedStyle(cell).transform!=='none') {
+      if(surface && !surface.querySelector('[role="tablist"]')) return surface;
       return parent.matches('body,main,[data-testid="primaryColumn"]') || parent.querySelector('[role="tablist"]') ? null : parent;
     }
     return cell;
   }
+  function mount(native) {
+    if(!pending.size) { detach(); return; }
+    if(!native.length) return;
+    // The site may render the newest item before the rest of a response. Split our
+    // previews at native rows, keeping absolute grids intact as a single surface.
+    const groups=new Map();
+    let index=0,slot=-1,target;
+    for(const item of [...pending.values()].sort((a,b)=>compare(b,a))) {
+      while(index<native.length && compare(native[index],item)>0) index++;
+      if(index!==slot) {
+        slot=index;
+        const next=native[index];
+        target=next ? placement(next.el,index===0) : null;
+      }
+      if(!target) continue;
+      if(!groups.has(target)) groups.set(target,[]);
+      groups.get(target).push(item.el);
+    }
+    for(const [target,block] of blocks) {
+      if(!groups.has(target)) { block.remove(); blocks.delete(target); }
+    }
+    for(const [target,items] of groups) {
+      let block=blocks.get(target);
+      if(!block) {
+        block=document.createElement('div');
+        block.dataset.classicBatch='';
+        blocks.set(target,block);
+      }
+      let next=null;
+      for(let i=items.length-1;i>=0;i--) {
+        const el=items[i];
+        if(el.parentElement!==block || el.nextSibling!==next) block.insertBefore(el,next);
+        next=el;
+      }
+      if(target.isConnected && block.nextElementSibling!==target) target.before(block);
+    }
+  }
   function attach(owner,list) {
-    if(!ready(owner)){ container.remove(); return; }
+    if(!ready(owner)){ detach(); return; }
     const native=list.filter(r=>!r.el.hasAttribute('data-classic-extra'));
+    // Do not advance the lower bound past a gap just because React rendered
+    // the newest row first. Retain the original boundary while it overlaps.
+    if(native.length && (!boundary || native.every(row=>compare(row,boundary)>0))) {
+      const newest=native.reduce((a,b)=>compare(a,b)>0?a:b);
+      boundary={id:newest.id,time:newest.time};
+    }
     for(const row of native) {
-      if(!boundary || compare(row,boundary)>0) boundary={id:row.id,time:row.time};
       seen.set(row.id,true);
       if(pending.has(row.id)) {
         pending.get(row.id).el.remove();
@@ -83,9 +129,7 @@ enum BatchScript {
       }
     }
     while(seen.size>1000) seen.delete(seen.keys().next().value);
-    if(!pending.size) {container.remove(); return;}
-    if(native.length) target=placement(native[0].el);
-    if(target?.isConnected && container.nextElementSibling!==target) target.before(container);
+    mount(native);
   }
   function merge(owner,list,batch,head) {
     const result={added:0,duplicates:0,ignored:0,received:0,reason:'empty'};
@@ -103,21 +147,13 @@ enum BatchScript {
       pending.set(item.id,item);
     }
     if(fresh.length) {
-      // Preserve existing elements and their state, including during a gap fill.
-      const sorted=[...pending.values()].sort((a,b)=>compare(b,a));
-      let next=null;
-      for(let i=sorted.length-1;i>=0;i--) {
-        const el=sorted[i].el;
-        if(el.parentElement!==container || el.nextSibling!==next) container.insertBefore(el,next);
-        next=el;
-      }
-      attach(owner,list);
+      mount(list.filter(r=>!r.el.hasAttribute('data-classic-extra')));
       result.added=fresh.filter(r=>r.el.isConnected && r.el.getBoundingClientRect().height>0).length;
       result.reason=result.added ? 'mounted' : 'no-placement';
     }
     return result;
   }
-  window.classicBatch={extract,merge,attach,clear,detach:()=>container.remove()};
+  window.classicBatch={extract,merge,attach,clear,detach};
 })();
 """#
 }
