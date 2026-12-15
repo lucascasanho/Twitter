@@ -74,7 +74,11 @@ struct TwitterWebView: UIViewRepresentable {
         if let destination {
             context.coordinator.open(destination, in: webView)
         } else if let homeURL = URL(string: "https://x.com/home") {
+            #if targetEnvironment(simulator) && ROUTING_TESTS
+            RoutingProbe.homeLoaded = true
+            #else
             webView.load(URLRequest(url: homeURL))
+            #endif
         } else {
             loadError = "O endereço do feed é inválido."
         }

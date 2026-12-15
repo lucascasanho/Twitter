@@ -80,6 +80,7 @@ class ReadingTests(unittest.TestCase):
                             platform.machine() + "-apple-ios17.0-simulator",
                             *[IOS / "Twitter" / (name + ".swift") for name in files],
                             IOS / "tests/TimelineWebKitTests.swift", "-o", app / "Fixture"], check=True)
+            route_app = self.build_route_app(Path(folder), sdk)
             udid = simulator("create", "ReadingFixture", kind, runtime)
             try:
                 print(simulator("bootstatus", udid, "-b", timeout=360)[-400:], flush=True)
@@ -93,8 +94,47 @@ class ReadingTests(unittest.TestCase):
                     time.sleep(1)
                 print("iOS WKWebView", output, flush=True)
                 self.assertIn("PASS", output)
+                self.verify_widget_route(udid, route_app)
             finally:
                 simulator("delete", udid)
+
+    @staticmethod
+    def build_route_app(folder, sdk):
+        app = folder / "Twitter.app"
+        app.mkdir()
+        # Same SwiftUI @main, app sources, scheme, exported draft type and BG registration.
+        info = dict(CFBundleExecutable="Twitter", CFBundleName="Twitter", CFBundleIdentifier="social.espelunca.twitter",
+                    CFBundlePackageType="APPL", CFBundleVersion="14", CFBundleShortVersionString="0.9.0",
+                    MinimumOSVersion="16.0", UIDeviceFamily=[1], UILaunchScreen={},
+                    UIBackgroundModes=["fetch"], BGTaskSchedulerPermittedIdentifiers=["social.espelunca.twitter.unread"],
+                    CFBundleURLTypes=[dict(CFBundleURLSchemes=["espeluncatwitter"])],
+                    UTExportedTypeDeclarations=[dict(UTTypeIdentifier="social.espelunca.twitter.draft",
+                                                     UTTypeConformsTo=["public.data"])])
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
+        subprocess.run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", sdk, "-swift-version", "5",
+                        "-D", "ROUTING_TESTS", "-target", platform.machine() + "-apple-ios16.0-simulator",
+                        *sorted((IOS / "Twitter").glob("*.swift")), *sorted((IOS / "Shared").glob("*.swift")),
+                        IOS / "tests/RoutingProbe.swift", "-o", app / "Twitter"], check=True)
+        return app
+
+    def verify_widget_route(self, udid, app):
+        simulator("install", udid, str(app), timeout=300)
+        folder = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))
+        log = folder / "Documents/route.log"
+        for step in (1, 2, 3):
+            if step == 3:
+                simulator("launch", udid, "com.apple.Preferences")
+                time.sleep(2)
+            simulator("openurl", udid, "espeluncatwitter://compose/widget/write")
+            expected = ["requests=" + str(step), "active=true", "widget=true", "editors=1", "home=false",
+                        "focused=true", "visible=true", "same=true", "kept=true"]
+            for _ in range(60):
+                state = log.read_text() if log.exists() else "No app window"
+                if all(e in state for e in expected):
+                    break
+                time.sleep(1)
+            print("Widget URL", step, state, flush=True)
+            self.assertTrue(all(e in state for e in expected), state)
 
     def test_all_page_scripts_parse(self):
         for file in (IOS / "Twitter").glob("*Script.swift"):

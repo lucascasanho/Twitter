@@ -1,0 +1,51 @@
+import SwiftUI
+import WebKit
+
+// Compiled only into the disposable simulator app. Never log draft text, URL or account data.
+@MainActor
+enum RoutingProbe {
+    static var running = false
+    static var requests = 0
+    static var homeLoaded = false
+
+    static func start() {
+        if running { return }
+        running = true
+        Task {
+            let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let file = folder.appendingPathComponent("route.log")
+            var draftID: UUID?
+            var typed = false
+            var last = ""
+            for _ in 0..<800 {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .flatMap { $0.windows }.filter { $0.isKeyWindow }
+                let nodes = windows.flatMap { descendants($0) }
+                let editors = nodes.compactMap { $0 as? UITextView }.filter { $0.accessibilityIdentifier == "QuickTweetEditor" }
+                let request = QuickRoute.shared.entry
+                let active = UIApplication.shared.applicationState == .active
+                var line = "requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
+                if let view = editors.first, let entry = request, let range = view.selectedTextRange {
+                    if draftID == nil { draftID = entry.id }
+                    let caret = view.caretRect(for: range.end)
+                    let visible = view.bounds.intersects(caret) && view.window != nil && view.bounds.height > 0
+                    line += " focused=\(view.isFirstResponder) visible=\(visible) same=\(draftID == entry.id)"
+                    if typed { line += " kept=\(view.text.hasSuffix("fim"))" }
+                    if active && !typed && view.isFirstResponder && visible {
+                        view.insertText(String(repeating: "texto longo\n", count: 48) + "fim")
+                        typed = true
+                    }
+                }
+                if last != line {
+                    last = line
+                    try? line.write(to: file, atomically: true, encoding: .utf8)
+                }
+            }
+        }
+    }
+
+    static func descendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+}

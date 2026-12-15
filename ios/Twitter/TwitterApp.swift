@@ -60,7 +60,12 @@ private struct LaunchView: View {
                 if !completed { initialized = true }
             }.frame(width: 0, height: 0)
         }
-        .onOpenURL { route.link($0) }
+        .onOpenURL { url in
+            #if targetEnvironment(simulator) && ROUTING_TESTS
+            RoutingProbe.requests += 1
+            #endif
+            route.link(url)
+        }
         .onAppear { activate() }
         .onChange(of: phase) { _ in activate() }
         #if targetEnvironment(simulator) && ROUTING_TESTS
