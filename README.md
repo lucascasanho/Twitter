@@ -3,6 +3,14 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.8.1 · build 13
+
+Em **Seguindo**, o leitor agora pode inserir tweets de respostas cronológicas antes de o site montar as células. As prévias aparecem acima da leitura e abrem o tweet completo. O indicador dispensa as novidades sem ir ao topo. O passarinho de 24 pontos usa o azul clássico #1DA1F2 e é preparado no início do documento.
+
+O app depende da aba restaurada pelo site. Quando o site abre em **Para você** ou **Popular**, o leitor não trata a lista como **Recente**. A seleção inicial universal e a entrega de todos os tweets continuam sem garantia.
+
+Confira o build e a revisão em **Configurações → Sobre**. Veja o [fluxo de leitura](ios/README.md#versão-081--build-13), a [validação e instalação](ios/INSTALL-WINDOWS.md#versão-081--build-13) e o [registro técnico](AGENTS.md). As versões abaixo são históricas.
+
 ## Versão 0.8.0 · build 12
 
 O cabeçalho da home usa o passarinho azul transparente de 24 pontos. Em barras reconhecidas, o desenho acompanha avatar, abas e transmissões na rolagem. O contador informa novidades carregadas e o toque o dispensa sem levar ao topo.
@@ -69,7 +77,7 @@ Consulte [mudanças e limites](CHANGELOG.md), [testes e manutenção](AGENTS.md)
 ## Estado atual
 
 
-O aplicativo abre x.com/home em WKWebView, mantém a sessão no armazenamento padrão do WebKit e oferece tema, atualização e preferências locais para tentar selecionar Seguindo e ocultar alguns elementos identificados pelo site. Essas regras são experimentais. Não há garantia de cronologia, remoção completa de anúncios, compatibilidade contínua ou funcionamento do login em todas as versões do site.
+O aplicativo abre x.com/home em WKWebView, mantém a sessão no armazenamento padrão do WebKit e oferece tema, atualização e preferências locais para acompanhar Seguindo e ocultar alguns elementos identificados pelo site. Essas regras são experimentais. Não há garantia de cronologia, remoção completa de anúncios, compatibilidade contínua ou funcionamento do login em todas as versões do site.
 
 
 ## Arquitetura

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.8.1 · build 13
+
+- Integração das respostas recentes da página e do leitor auxiliar com inserção por ID, preservação da âncora e controle de lacunas por lote.
+- Reconhecimento de navegação móvel e reagendamento após reconexão, com limites por rede e servidor.
+- Substituição preventiva de marcas reconhecidas pelo vetor transparente #1DA1F2 desde o início do documento.
+- Identificação da revisão em Sobre, verificação dos scripts empacotados e testes da ponte entre mundos do WebKit.
+
 ## 0.8.0 · build 12
 
 - Cabeçalho recolhível, vetor azul de 24 pontos e navegação inferior preservada. Retirados cliques automáticos na aba, submenu e botões de novidades.

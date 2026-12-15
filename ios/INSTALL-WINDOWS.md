@@ -12,6 +12,14 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.8.1 · build 13
+
+1. Guarde o IPA instalável anterior. Na revisão exata do Actions, execute `python ios/verify_ipa.py caminho-do-artefato.zip SHA256-DO-ZIP`. Confira em dist os dois IPAs sem assinatura e os arquivos .sha256. O completo inclui widget e compartilhamento. Use o básico somente se precisar remover as extensões antes da assinatura. Siga o procedimento USB acima preservando equipe e identificadores.
+2. Em **Configurações → Sobre**, confira versão 0.8.1 e build 13 seguido dos 12 primeiros caracteres do commit. A geração local sem GITHUB_SHA mostra “local”. Se a revisão não coincidir, interrompa o teste e identifique o pacote instalado.
+3. Grave o lançamento a frio, login, rede lenta e offline, troca de tema, abas, recriação do cabeçalho, retorno da suspensão e recarga sem cache. Examine quadro a quadro as áreas de marca, o botão de fechar, o Grok e o texto dos tweets. Use uma sessão descartável para testar limpeza de dados. Não grave credenciais.
+4. Confira a aba e a ordem restauradas pelo site antes de interagir. Se Para você ou Popular abrir, registre que a seleção inicial falhou. Teste em Seguindo → Recente com duas contas de teste autorizadas e relógios sincronizados. Registre horário de publicação e de montagem, o ID e a posição de C antes e depois de cada lote. Confira a sequência C, B, A, D, E, F ao subir e a ausência de salto ao dispensar o indicador. Repita o roteiro da 0.8.0, incluindo mídia, pausa prolongada e navegação. Não publique em conta pessoal.
+5. Para retornar, reinstale o pacote anterior com a mesma identidade e equipe. O ponto de restauração do código é a1464a4. Não apague o app antes de preservar dados e mídias.
+
 ### Versão 0.8.0 · build 12
 
 Use o procedimento da 0.7.0, com os três identificadores se for usar widgets e compartilhamento. O verificador atual confere os dois arquivos sem assinatura, versão 0.8.0, build 12. O IPA completo e o básico usam a mesma identidade. Guarde uma cópia da versão anterior e das mídias salvas. Evite desinstalar primeiro. O projeto não fornece perfis, APNs ou chaves de assinatura.
