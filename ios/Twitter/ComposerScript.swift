@@ -32,6 +32,16 @@ enum ComposerScript {
     if(chosen) lastEditor=chosen;
     return chosen;
   }
+  function actionSheet(button) {
+    const menu=button.closest('[role=menu]');
+    if(menu) return menu;
+    // A compact action sheet may use dialog semantics. A full composer or
+    // an image prompt with an editor is never an overflow menu.
+    const dialog=button.closest('[role=dialog],[aria-modal=true]');
+    if(!dialog || dialog.querySelector(scope+',input,textarea,[contenteditable],form')) return null;
+    const controls=[...dialog.querySelectorAll('button,[role=button],[role=menuitem]')];
+    return controls.some(b=>/^(?:cancelar|cancel)$/i.test(label(b))) ? dialog : null;
+  }
   function refresh() {
     const el = editor();
     if (lastEditor && !lastEditor.isConnected) lastEditor = null;
@@ -39,9 +49,9 @@ enum ComposerScript {
     const tools=el && [...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(b=>
       !b.closest('article,form[action*="login"],[hidden],[aria-hidden=true],[data-testid="DMComposer"]') &&
       !b.hasAttribute('data-classic-improve') && b.getClientRects().length);
-    const original=tools?.find(b=>b.closest('[role=menu],[role=toolbar],[data-testid=toolBar]') &&
-        /^(?:melhor(?:e|ar) (?:seu )?(?:post|tweet) com (?:o )?grok|(?:improve|enhance) (?:your )?(?:post|tweet) with grok)$/i.test(label(b)));
-    const menuImage=tools?.find(b=>b.closest('[role=menu]') && imageControl(b));
+    const original=tools?.find(b=>/^(?:melhor(?:e|ar) (?:seu )?(?:post|tweet) com (?:o )?grok|(?:improve|enhance) (?:your )?(?:post|tweet) with grok)$/i.test(label(b)) &&
+        !b.matches(':disabled,[aria-disabled=true]') && (b.closest('[role=toolbar],[data-testid=toolBar]') || actionSheet(b)));
+    const menuImage=tools?.find(b=>imageControl(b) && actionSheet(b));
     const inToolbar=tools?.some(b=>!b.closest('[role=menu]') && b.getAttribute('aria-haspopup')!=='menu' && imageControl(b) &&
       b.closest('[role=dialog]')===el.closest('[role=dialog]'));
     const add=ready && !original && menuImage;
@@ -67,17 +77,18 @@ enum ComposerScript {
     window.webkit?.messageHandlers?.review?.postMessage({ready:true,integrated:true,capture:true});
   });
   function imageControl(button) {
-    if (!button?.isConnected || blocked() || !button.closest('[data-testid="toolBar"],[role="toolbar"],[role="menu"]') ||
+    if (!button?.isConnected || blocked() ||
         button.closest('article,[data-testid="DMComposer"],[hidden]') || button.disabled ||
         button.matches('[aria-disabled=true],[data-testid=tweetButton],[data-testid=tweetButtonInline]')) return false;
     const label=(button.getAttribute('aria-label') || button.title || button.innerText || '').trim();
-    return /^(?:grok|gerar imagem(?: com (?:o )?grok)?|generate (?:an )?image(?: with grok)?|create image|criar imagem)$/i.test(label) ||
+    const known=/^(?:grok|gerar imagem(?: com (?:o )?grok)?|generate (?:an )?image(?: with grok)?|create image|criar imagem)$/i.test(label) ||
       /^(?:grokButton|grokImageButton|grokImgGen|grokImageGeneration|generateImageButton)$/i.test(button.dataset.testid);
+    return known && !!(button.closest('[data-testid="toolBar"],[role="toolbar"]') || actionSheet(button));
   }
   document.addEventListener('click',event=>{
     if (!event.isTrusted || !window.webkit?.messageHandlers?.review) return;
     const button=event.target.closest?.('button,[role=button],[role=menuitem]');
-    if (!imageControl(button) || button.closest('[role=menu]') || button.getAttribute('aria-haspopup')==='menu') return;
+    if (!imageControl(button) || actionSheet(button) || button.getAttribute('aria-haspopup')==='menu') return;
     const field=editor();
     if (!field || field.closest('[role=dialog]')!==button.closest('[role=dialog]')) return;
     event.preventDefault();
@@ -166,7 +177,7 @@ enum ComposerScript {
     if (lastEditor || shown || records.some(r=>r.type!=='characterData' ||
         r.target.parentElement?.closest(scope))) schedule();
   }).observe(document.documentElement,{childList:true,characterData:true,subtree:true,
-    attributes:true,attributeFilter:['data-testid','contenteditable','aria-hidden','hidden']});
+    attributes:true,attributeFilter:['data-testid','contenteditable','aria-hidden','hidden','role','aria-label','aria-disabled','disabled','aria-haspopup']});
   for (const type of ['input','focusin','focusout','scroll','visibilitychange']) document.addEventListener(type,schedule,true);
   for (const type of ['pageshow','popstate','resize']) window.addEventListener(type,schedule);
   window.visualViewport?.addEventListener('resize',schedule);

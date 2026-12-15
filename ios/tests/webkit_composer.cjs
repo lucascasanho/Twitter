@@ -60,6 +60,29 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       assert.equal(await page.locator('[data-testid=pollForm],[data-testid=quoteTweet]').count(),2);
       await page.evaluate(()=>document.querySelector('[role=menu]').insertAdjacentHTML('beforeend','<button role="menuitem">Melhore seu post com o Grok</button>'));
       await action.waitFor({state:'detached'});
+      await page.evaluate(()=>{
+        const sheet=document.querySelector('[role=menu]');
+        sheet.setAttribute('role','dialog');
+        sheet.innerHTML='<button>Gerar imagem</button><button id="cancel">Cancelar</button>';
+      });
+      await action.waitFor();
+      assert.equal(await action.evaluate(b=>b.nextElementSibling.id),'cancel');
+      await action.tap();
+      assert.equal(await page.evaluate(()=>calls.at(-1).capture),true);
+      await page.evaluate(()=>{
+        document.getElementById('cancel').parentElement.remove();
+        document.querySelector('[data-testid=tweetTextarea_1]').insertAdjacentHTML('afterend',
+          '<div data-testid="tweetTextarea_2"><div role="textbox" contenteditable="true">Resposta @bia 🙂</div></div>');
+        document.querySelector('[role=textbox]').focus();
+      });
+      const rich=await page.evaluate(()=>classicReview.take());
+      assert.equal(rich.original,'Resposta @bia 🙂');
+      assert(await page.evaluate(({id,original})=>classicReview.apply(id,original+'!'),rich));
+      assert.equal(await page.locator('[role=textbox]').innerText(),rich.original+'!');
+      assert(await page.evaluate(()=>classicReview.undo()));
+      assert.equal(await page.locator('[role=textbox]').innerText(),rich.original);
+      assert.equal(await field.inputValue(),original);
+      assert(await page.evaluate(()=>attachment.isConnected && posts===0));
       assert.deepEqual(requests,['https://x.com/compose/post']);
       assert.deepEqual(errors,[]);
       await page.close();
