@@ -48,15 +48,12 @@ private final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 @main
 final class FixtureApplication: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
-    private var opening = false
-    private var shouldOpen: Bool { ProcessInfo.processInfo.arguments.contains("--open-composer") }
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = UIViewController()
         self.window = window
         window.makeKeyAndVisible()
-        if shouldOpen { return true }
         Task { @MainActor in
             do {
                 try await TimelineWebKitTests.verify()
@@ -66,16 +63,6 @@ final class FixtureApplication: UIResponder, UIApplicationDelegate {
         return true
     }
 
-    // A real second application opens the registered scheme through UIKit.
-    // The first and third delivery must cross the process boundary.
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        guard shouldOpen && !opening else { return }
-        opening = true
-        report("Opening widget URL from fixture")
-        application.open(URL(string: "espeluncatwitter://compose/widget/write")!, options: [:]) { accepted in
-            report("UIKit accepted external URL \(accepted)")
-        }
-    }
 }
 private func report(_ message: String) {
     let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("fixture.log")

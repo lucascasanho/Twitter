@@ -157,3 +157,9 @@ ios/project.yml controla a cena e os três targets em 0.9.0 (14). Em Sobre, conf
 ### Rollback da 0.9.0
 
 Guardar o pacote anterior e os rascunhos. Primeiro desativar o filtro afetado e recarregar se necessário. Para retornar ao código de 6dd5c1d, identificar no histórico apenas os commits desta versão e usar git revert em development do mais novo ao mais antigo, sem reescrever histórico. Atualizar a versão de build dos três targets e o verificador se for redistribuir. Preservar identificadores e equipe. Não remover o app sem preservar os dados.
+
+### Verificação adicional da 0.9.0
+
+No [Actions 28](https://github.com/lucascasanho/Twitter/actions/runs/49517464065), a página simulada com WKWebView do iOS incorporou 9 + 3 + 1, manteve a âncora em 69 px e bloqueou as quatro ativações do site em mundos distintos, com zero chamadas ao topo. No macOS foram 67 px. A chamada externa por UIApplication.open não chegou ao init do app no prazo. O lançamento normal de diagnóstico criou uma janela sem URL. O simulador não registrou crash do Twitter nesse ensaio. O executável de teste avulso também não incluía o catálogo de recursos.
+
+O ensaio seguinte troca o lançador avulso por ios/tests/WidgetRouteUITests.swift e uma cópia temporária do projeto XcodeGen completo com recursos e extensões. Usa [XCUIApplication.open](https://developer.apple.com/documentation/xcuiautomation/xcuiapplication/open%28_%3A%29) a frio e XCUISystem para as próximas entregas. A automação exige o editor acessível, o texto completo preservado, o botão Continuar acessível e a possibilidade de manter o texto ao cancelar. A sonda monitora foco, posição do cursor, PID e ID do rascunho. O esquema de teste e a condição ROUTING_TESTS nunca são gerados para o pacote de distribuição. Com TEST_IPHONE_SIMULATOR=1 no macOS, instalar XcodeGen antes da suíte.

@@ -80,7 +80,6 @@ class ReadingTests(unittest.TestCase):
                             platform.machine() + "-apple-ios17.0-simulator",
                             *[IOS / "Twitter" / (name + ".swift") for name in files],
                             IOS / "tests/TimelineWebKitTests.swift", "-o", app / "Fixture"], check=True)
-            route_app = self.build_route_app(Path(folder), sdk)
             udid = simulator("create", "ReadingFixture", kind, runtime)
             try:
                 print(simulator("bootstatus", udid, "-b", timeout=360)[-400:], flush=True)
@@ -94,71 +93,73 @@ class ReadingTests(unittest.TestCase):
                     time.sleep(1)
                 print("iOS WKWebView", output, flush=True)
                 self.assertIn("PASS", output)
-                self.verify_widget_route(udid, route_app, log, identifier)
+                self.verify_widget_route(udid, Path(folder))
             finally:
                 simulator("delete", udid)
 
-    @staticmethod
-    def build_route_app(folder, sdk):
-        app = folder / "Twitter.app"
-        app.mkdir()
-        # Same SwiftUI @main, app sources, scheme, exported draft type and BG registration.
-        info = dict(CFBundleExecutable="Twitter", CFBundleName="Twitter", CFBundleIdentifier="social.espelunca.twitter",
-                    CFBundlePackageType="APPL", CFBundleVersion="14", CFBundleShortVersionString="0.9.0",
-                    MinimumOSVersion="16.0", UIDeviceFamily=[1], UILaunchScreen={},
-                    UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False, UISceneConfigurations={}),
-                    UIBackgroundModes=["fetch"], BGTaskSchedulerPermittedIdentifiers=["social.espelunca.twitter.unread"],
-                    CFBundleURLTypes=[dict(CFBundleURLName="social.espelunca.twitter.compose",
-                                           CFBundleURLSchemes=["espeluncatwitter"])],
-                    UTExportedTypeDeclarations=[dict(UTTypeIdentifier="social.espelunca.twitter.draft",
-                                                     UTTypeTagSpecification={"public.filename-extension": ["tweetdraft"]},
-                                                     UTTypeConformsTo=["public.data"])])
-        (app / "Info.plist").write_bytes(plistlib.dumps(info))
-        subprocess.run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", sdk, "-swift-version", "5",
-                        "-D", "ROUTING_TESTS", "-O", "-whole-module-optimization", "-target",
-                        platform.machine() + "-apple-ios16.0-simulator",
-                        *sorted((IOS / "Twitter").glob("*.swift")), *sorted((IOS / "Shared").glob("*.swift")),
-                        IOS / "tests/RoutingProbe.swift", "-o", app / "Twitter"], check=True)
-        return app
-
-    def verify_widget_route(self, udid, app, fixture_log, fixture_id):
-        simulator("install", udid, str(app), timeout=300)
-        folder = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))
-        log = folder / "Documents/route.log"
+    def verify_widget_route(self, udid, folder):
+        # Build the real app with resources and extensions in a disposable copy.
+        # XCUIApplication.open handles the cold launch. Later URL deliveries use
+        # XCUIDevice.system so they do not terminate the running app.
+        root = folder / "route"
+        root.mkdir()
+        for name in ("Twitter", "Widget", "Shared", "Share"):
+            shutil.copytree(IOS / name, root / name)
+        shutil.copyfile(IOS / "tests/RoutingProbe.swift", root / "Twitter/RoutingProbe.swift")
+        shutil.copyfile(IOS / "tests/WidgetRouteUITests.swift", root / "WidgetRouteUITests.swift")
+        spec = (IOS / "project.yml").read_text()
+        spec = spec.replace("        PRODUCT_NAME: Twitter\n",
+                            '        PRODUCT_NAME: Twitter\n        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ROUTING_TESTS"\n')
+        spec += """
+  WidgetRouteUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [WidgetRouteUITests.swift]
+    dependencies:
+      - target: Twitter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: social.espelunca.twitter.uitests
+        TEST_TARGET_NAME: Twitter
+schemes:
+  RouteTests:
+    build:
+      targets:
+        Twitter: all
+        WidgetRouteUITests: [test]
+    test:
+      config: Release
+      targets: [WidgetRouteUITests]
+"""
+        (root / "project.yml").write_text(spec)
+        if not shutil.which("xcodegen") and os.getenv("GITHUB_ACTIONS"):
+            subprocess.run(["brew", "install", "xcodegen"], check=True, timeout=240)
+        subprocess.run(["xcodegen", "generate"], cwd=root, check=True)
+        result = subprocess.run(["xcodebuild", "-quiet", "-project", "Twitter.xcodeproj",
+                                 "-scheme", "RouteTests", "-configuration", "Release",
+                                 "-destination", "platform=iOS Simulator,id=" + udid,
+                                 "-derivedDataPath", folder / "RouteBuild", "-parallel-testing-enabled", "NO",
+                                 "test"], cwd=root, timeout=720)
+        trace = ""
+        try:
+            data = Path(simulator("get_app_container", udid, "social.espelunca.twitter", "data"))
+            trace = (data / "Documents/route.log").read_text()
+            print("Widget URL trace", trace, flush=True)
+        except (OSError, subprocess.SubprocessError):
+            print("No widget trace", flush=True)
+        if result.returncode or not trace:
+            self.diagnose_route(udid)
+        result.check_returncode()
         pid = None
         for step in (1, 2, 3):
-            if step == 2:
-                # Ask UIKit to dispatch the registered URL while the editor is active.
-                (folder / "Documents/reopen").touch()
-            else:
-                # Launching the helper also backgrounds the editor for the last case.
-                print(simulator("launch", "--terminate-running-process", udid, fixture_id, "--open-composer"))
             expected = ["requests=" + str(step), "active=true", "widget=true", "editors=1", "home=false",
                         "focused=true", "visible=true", "same=true", "kept=true"]
-            previous = ""
-            for _ in range(90):
-                state = log.read_text() if log.exists() else "No app window"
-                if state != previous:
-                    print("Route transition", state, flush=True)
-                    previous = state
-                if all(e in state for e in expected):
-                    break
-                time.sleep(1)
-            print("Widget URL", step, state, flush=True)
-            print("Launcher", fixture_log.read_text().split("PASS")[-1].strip(), flush=True)
-            if not all(e in state for e in expected):
-                if state == "No app window":
-                    try:
-                        print("Diagnostic launch only", simulator("launch", udid, "social.espelunca.twitter"))
-                        time.sleep(10)
-                        print("Regular launch", log.read_text() if log.exists() else "no initialization")
-                    except subprocess.SubprocessError:
-                        print("Regular launch also failed")
-                self.diagnose_route(udid)
-            self.assertTrue(all(e in state for e in expected), state)
+            match = next((line for line in trace.splitlines() if all(e in line.split() for e in expected)), None)
+            self.assertTrue(match, "Missing successful widget step " + str(step))
             if pid is None:
-                pid = state.split()[0]
-            self.assertEqual(pid, state.split()[0], "App restarted during widget flow")
+                pid = match.split()[0]
+            self.assertEqual(pid, match.split()[0], "App restarted during widget flow")
 
     @staticmethod
     def diagnose_route(udid):
