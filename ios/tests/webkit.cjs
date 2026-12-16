@@ -88,8 +88,6 @@ const script = name => fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').spli
       document.querySelector('#image').onclick=()=>window.images++;
     });
     await page.locator('#image').tap();
-    assert.deepEqual(await page.evaluate(()=>[window.request.menu,window.images]),[true,0]);
-    assert.equal(await page.evaluate(()=>window.classicReview.image()),true);
     assert.equal(await page.evaluate(()=>window.images),1);
     await page.evaluate(()=>{
       window.pendingReview=window.classicReview.take();

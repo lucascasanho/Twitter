@@ -59,6 +59,7 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !attempted else { return }
+        review.refreshAvailability(in: webView)
         if webView.url?.path.contains("login") == true || webView.url?.path.hasPrefix("/i/flow") == true {
             hint = "Entre pela página oficial. Nenhum tweet foi enviado pelo app."
         } else {
@@ -67,6 +68,9 @@ final class PublishSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if !attempted && (error as? URLError)?.code == .cancelled && !webView.isLoading {
+            review.refreshAvailability(in: webView)
+        }
         failure(error)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

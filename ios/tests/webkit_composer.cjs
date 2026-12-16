@@ -15,7 +15,7 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
           '<main><textarea data-testid="tweetTextarea_0">Não tocar</textarea>'+
           '<div role="dialog"><textarea data-testid="tweetTextarea_1"></textarea>'+
           '<div data-testid="attachments">GIF</div><div data-testid="quoteTweet">Citação</div><div data-testid="pollForm">Enquete</div>'+
-          '<div role="toolbar"><button aria-label="Gerar imagem" id="grok">Grok</button></div>'+
+          '<div role="toolbar"><button aria-label="Gerar imagem" id="grok" onclick="window.images++">Grok</button></div>'+
           '<button data-testid="tweetButton" onclick="window.posts++">Tweetar</button></div></main>'});
       });
       await page.goto('https://x.com/compose/post');
@@ -31,6 +31,8 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       const field=page.locator('[data-testid=tweetTextarea_1]');
       await field.fill('Olá');
       await page.waitForFunction(()=>calls.at(-1).ready===true);
+      assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{ready:true},'Image alone must not hide the app review');
+      assert.equal(await page.evaluate(()=>images),1,'The original image action must receive the tap');
       await page.evaluate(()=>{
         document.querySelector('[role=toolbar]').innerHTML='<button aria-label="Mais">…</button>';
         document.body.insertAdjacentHTML('beforeend','<div role="menu"><button role="menuitem" onclick="window.images++">Gerar imagem</button></div>');
@@ -38,7 +40,7 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       const action=page.locator('[data-classic-improve]');
       await action.waitFor();
       await page.locator('[role=menuitem]').first().tap();
-      assert.equal(await page.evaluate(()=>images),1);
+      assert.equal(await page.evaluate(()=>images),2);
       await page.evaluate(()=>{const m=document.querySelector('[role=menu]');m.innerHTML='<button role="menuitem">Gerar imagem</button>'});
       await action.tap();
       assert.equal(await page.evaluate(()=>calls.at(-1).capture),true);
@@ -71,9 +73,19 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       await action.tap();
       assert.equal(await page.evaluate(()=>calls.at(-1).capture),true);
       await page.evaluate(()=>{
+        document.getElementById('cancel').parentElement.style.visibility = 'hidden';
+      });
+      await page.waitForFunction(()=>calls.at(-1).ready && !calls.at(-1).integrated);
+      await page.evaluate(()=>{
         document.getElementById('cancel').parentElement.remove();
+        document.querySelector('[role=toolbar]').remove();
+        calls.length = 0;
+        classicReview.refresh();
+      });
+      assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{ready:true});
+      await page.evaluate(()=>{
         document.querySelector('[data-testid=tweetTextarea_1]').insertAdjacentHTML('afterend',
-          '<div data-testid="tweetTextarea_2"><div role="textbox" contenteditable="true">Resposta @bia 🙂</div></div>');
+          '<div data-testid="tweetTextarea_2RichTextInputContainer"><div role="textbox" contenteditable="true">Resposta @bia 🙂</div></div>');
         document.querySelector('[role=textbox]').focus();
       });
       const rich=await page.evaluate(()=>classicReview.take());
@@ -94,6 +106,6 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       assert.deepEqual(errors,[]);
       await page.close();
     }
-    console.log('Composer passed: menu replacement, official action, caret, apply, undo, conflict, attachments and thread isolation');
+    console.log('Composer passed: fallback independent of image tools, menu replacement, caret, apply, undo, conflict and attachments');
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.9.1 · build 15
+
+- Restaura o acesso à revisão de texto quando o compositor web só oferece geração de imagem ou recria a barra.
+- Devolve o toque de geração de imagem ao controle do site e sincroniza o botão de revisão após navegação.
+
 ## 0.9.0 · build 14
 
 - Rota de composição por cena, preservação da origem e do editor aberto, foco nativo e encerramento do fluxo do widget condicionado ao retorno do site.

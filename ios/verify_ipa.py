@@ -76,7 +76,7 @@ def check(data, extensions):
         for base, identifier, point in bundles:
             info = plistlib.loads(package.read(base + "Info.plist"))
             require(info["CFBundleIdentifier"] == identifier, identifier)
-            require(info["CFBundleShortVersionString"] == "0.9.0" and info["CFBundleVersion"] == "14", "Version")
+            require(info["CFBundleShortVersionString"] == "0.9.1" and info["CFBundleVersion"] == "15", "Version")
             require(info["UIDeviceFamily"] == [1], "iPhone only")
             require(info.get("TwitterSourceRevision") == revision(), "Wrong commit " + identifier)
             if point:
@@ -140,14 +140,14 @@ def main():
         require(digest(ipa) == z.read("Twitter-unsigned.ipa.sha256").decode().split()[0], "Unexpected IPA hash")
     check(ipa, True)
     args.out.mkdir(exist_ok=True, parents=True)
-    save(args.out, "Twitter-0.9.0-14-unsigned.ipa", ipa)
+    save(args.out, "Twitter-0.9.1-15-unsigned.ipa", ipa)
     fallback = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(ipa)) as original, zipfile.ZipFile(fallback, "w") as compat:
         for item in original.infolist():
             if not item.filename.startswith(APP + "PlugIns/"):
                 compat.writestr(item, original.read(item))
     check(fallback.getvalue(), False)
-    save(args.out, "Twitter-0.9.0-14-basic-unsigned.ipa", fallback.getvalue())
+    save(args.out, "Twitter-0.9.1-15-basic-unsigned.ipa", fallback.getvalue())
 
 
 if __name__ == "__main__":

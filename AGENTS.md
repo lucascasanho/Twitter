@@ -120,7 +120,15 @@ webkit_first_paint.cjs também grava vídeos quando CLASSIC_RECORD_DIR está def
 
 Preservar o IPA anterior e os dados. Usar o ponto local restore/ios-0.8.0-a1464a4 ou a base a1464a4 para identificar e reverter em development apenas os commits desta entrega, do mais novo ao mais antigo, com git revert. Não reescrever histórico. Atualizar o build dos três targets e o verificador ao redistribuir. Manter identificadores e equipe de assinatura.
 
+## 0.9.1 · build 15 · 16/12/2026
+
+O teste webkit_composer.cjs reproduziu no build 14 a ocultação de Revisar com Grok quando a barra só tinha a ação de imagem. ComposerScript.swift agora só informa integração se houver revisão acessível na barra ou no menu, incluindo a ação do projeto em um submenu de imagem reconhecido. O botão de imagem conserva o toque original. TweetReview.swift, TwitterWebView.swift e OfficialComposer.swift restauram a disponibilidade do atalho após eventos de navegação. Revise os dois compositores web e o editor rápido no dispositivo. O ensaio local usa páginas controladas. A resposta do chat oficial e a disponibilidade do recurso do X na conta exigem validação autenticada.
+
+No feed, TimelineScript.swift já altera a ordem dentro dos blocos cronológicos reconhecidos antes da entrega ao site. BatchScript.swift insere prévias no cliente. A composição do feed no servidor é do X, assim como os cursores e a seleção restaurada. Este ajuste trata o compositor. Para reverter, use a revisão anterior b4e31c0 como referência em development e um build maior ao redistribuir.
+
 ## 0.9.0 · build 14 · 15/12/2026
+
+O resultado do simulador e do IPA desta versão está no [Actions 33](https://github.com/lucascasanho/Twitter/actions/runs/49613584406) e no relatório local dist/Twitter-0.9.0-14-validacao.md.
 
 ### Escopo da auditoria
 

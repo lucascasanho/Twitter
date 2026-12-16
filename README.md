@@ -3,6 +3,12 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.9.1 · build 15
+
+Ao digitar em um compositor reconhecido, **Revisar com Grok** aparece na parte inferior se a página só oferecer geração de imagem. Um menu de imagem reconhecido também pode abrir a revisão. **Revisar** e **Encurtar** usam o chat do Grok após sua escolha. A disponibilidade da função de revisão embutida no compositor oficial depende do que o site entrega à sessão.
+
+Em **Seguindo**, o WebKit permite ordenar as entradas reconhecidas de lotes cronológicos e inserir as prévias acima da leitura. A seleção de tweets, as páginas disponíveis e a aba restaurada dependem do X. [Fluxo da timeline](ios/README.md#versão-081--build-13)
+
 ## Versão 0.9.0 · build 14
 
 O widget **Novo Tweet → Escrever** pede um único editor rápido. Um rascunho aberto tem prioridade. Para publicar, toque em **Continuar**, confira a conta no site, escolha **Inserir texto** ou **Inserir texto e mídia no X** e confira o conteúdo antes de tocar em **Tweetar**. O app só conclui a partir de uma nova confirmação do site com link para a publicação. Se o resultado for incerto, confira o perfil antes de repetir.

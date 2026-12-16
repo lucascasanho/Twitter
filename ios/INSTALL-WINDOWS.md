@@ -12,6 +12,10 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.9.1 · build 15
+
+Use Twitter-0.9.1-15-unsigned.ipa para instalar com as duas extensões e confira **Configurações → Sobre**, versão 0.9.1, build 15 e prefixo do commit do Actions. Abra um tweet novo, digite uma frase e confira **Revisar com Grok** com o teclado aberto e fechado. Repita a partir do widget, no editor após **Continuar → Inserir texto**. Se houver geração de imagem, verifique a ação do site e o retorno à revisão ao fechar o menu. Use um rascunho de teste para verificar Revisar, Encurtar, aplicar e desfazer.
+
 ### Versão 0.9.0 · build 14
 
 1. Guarde o IPA anterior e os rascunhos. No commit exato do Actions, execute `python ios/verify_ipa.py caminho-do-artefato.zip SHA256-DO-ZIP`. Use o hash do artefato do Actions. Compare o hash do IPA antes da assinatura com o arquivo .ipa.sha256. Selecione **Twitter-0.9.0-14-unsigned.ipa**. A variante basic exclui o widget e o compartilhamento. Verifique se a ferramenta manteve e assinou TwitterWidget e TwitterShare com os perfis corretos, sem alterar a identidade do app. Renove os três perfis juntos.

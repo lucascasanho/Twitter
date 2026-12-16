@@ -7,7 +7,6 @@ final class ReviewModel: ObservableObject {
     @Published var text = ""
     @Published var error: String?
     @Published var applying = false
-    @Published var menu = false
     @Published var canUndo = false
     @Published var showNotice = false
     var notice = ""
@@ -42,7 +41,6 @@ final class ReviewModel: ObservableObject {
     func receive(_ body: [String: Any], from view: WKWebView) {
         guard let ready = body["ready"] as? Bool else { return }
         bind(view, ready: ready, integrated: body["integrated"] as? Bool == true)
-        if body["menu"] as? Bool == true { menu = true }
         if body["capture"] as? Bool == true && ready { capture() }
     }
 
@@ -51,13 +49,8 @@ final class ReviewModel: ObservableObject {
         begin(["id": UUID().uuidString, "original": value])
     }
 
-    func image() {
-        webView?.evaluateJavaScript("window.classicReview?.image()", in: nil, in: .defaultClient) { result in
-            if (try? result.get() as? Bool) != true {
-                self.notice = "O controle de imagem mudou. Abra o menu novamente."
-                self.showNotice = true
-            }
-        }
+    func refreshAvailability(in view: WKWebView) {
+        view.evaluateJavaScript("window.classicReview?.refresh()", in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     func undo() {
@@ -77,8 +70,9 @@ final class ReviewModel: ObservableObject {
         view.evaluateJavaScript("window.classicReview?.take()", in: nil, in: .defaultClient) { [weak self] result in
             guard let self else { return }
             self.capturing = false
-            guard self.webView === view, let body = try? result.get() as? [String: Any] else {
-                self.ready = false
+            guard self.webView === view else { return }
+            guard let body = try? result.get() as? [String: Any] else {
+                self.refreshAvailability(in: view)
                 self.notice = "Não encontrei o texto atual. Toque no rascunho e tente novamente."
                 self.showNotice = true
                 return
@@ -535,11 +529,6 @@ struct ReviewControls: ViewModifier {
         }
         .sheet(isPresented: $review.presented, onDismiss: review.clear) {
             TweetReview(model: review)
-        }
-        .confirmationDialog("Grok", isPresented: $review.menu) {
-            Button("Gerar imagem") { review.image() }
-            Button("Melhore seu tweet com o Grok") { review.capture() }.disabled(!review.ready)
-            Button("Cancelar", role: .cancel) {}
         }
         .alert("Compositor", isPresented: $review.showNotice) {
             Button("OK", role: .cancel) {}

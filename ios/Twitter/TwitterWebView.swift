@@ -334,6 +334,7 @@ struct TwitterWebView: UIViewRepresentable {
             applyOptions(to: webView)
             isLoading.wrappedValue = false
             loadError.wrappedValue = nil
+            review.refreshAvailability(in: webView)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -346,6 +347,11 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as? URLError)?.code == .cancelled && !webView.isLoading {
+                isLoading.wrappedValue = false
+                review.refreshAvailability(in: webView)
+                return
+            }
             show(error)
         }
 
