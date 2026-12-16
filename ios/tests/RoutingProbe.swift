@@ -18,12 +18,26 @@ private final class TouchTrace: UIGestureRecognizer {
 // Compiled only into the disposable simulator app. Never log draft text, URL or account data.
 @MainActor
 enum RoutingProbe {
+    static var testsWebReview: Bool { ProcessInfo.processInfo.arguments.contains("--review-fixture") }
     static var running = false
     static var requests = 0
     static var homeLoaded = false
     static var cancelled = false
     static var touches = 0
     static var target = "none"
+
+    static func loadHome(in view: WKWebView, url: URL) {
+        let page = """
+        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+        <main><h1>Timeline pronta</h1>
+        <button onclick="document.querySelector('[role=dialog]').hidden=false">Novo rascunho web</button>
+        <div role="dialog" hidden>
+          <textarea aria-label="Rascunho web" rows="4"></textarea>
+          <button data-testid="tweetButton" disabled>Tweetar</button>
+        </div></main>
+        """
+        view.loadSimulatedRequest(URLRequest(url: url), responseHTML: page)
+    }
 
     static func start() {
         if running { return }
@@ -49,10 +63,11 @@ enum RoutingProbe {
                     window.addGestureRecognizer(trace)
                 }
                 let nodes = windows.flatMap { descendants($0) }
+                let covered = nodes.contains { $0.accessibilityIdentifier == "QuickDraftPrivacyCover" }
                 let editors = nodes.compactMap { $0 as? UITextView }.filter { $0.accessibilityIdentifier == "QuickTweetEditor" }
                 let request = QuickRoute.shared.entry
                 let active = UIApplication.shared.applicationState == .active
-                var line = "pid=\(ProcessInfo.processInfo.processIdentifier) windows=\(windows.count) requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded)"
+                var line = "pid=\(ProcessInfo.processInfo.processIdentifier) windows=\(windows.count) requests=\(requests) active=\(active) widget=\(request?.origin == .widget) editors=\(editors.count) home=\(homeLoaded) covered=\(covered)"
                 if cancelled { line += " cancelAction=true" }
                 line += " touches=\(touches) target=\(target)"
                 if let view = editors.first, let entry = request, let range = view.selectedTextRange {

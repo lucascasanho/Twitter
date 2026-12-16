@@ -97,11 +97,24 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       assert.equal(await field.inputValue(),original);
       assert(await page.evaluate(()=>attachment.isConnected && posts===0));
       await page.evaluate(()=>{
+        const dialog=document.querySelector('[role=dialog]');
+        document.querySelector('[data-testid=tweetTextarea_2RichTextInputContainer]').remove();
+        dialog.insertAdjacentHTML('beforeend','<div id="newComposer" role="textbox" contenteditable="true">Versão sem identificador</div>');
+        document.getElementById('newComposer').focus();
+        classicReview.refresh();
+      });
+      const semantic=await page.evaluate(()=>classicReview.take());
+      assert.equal(semantic.original,'Versão sem identificador');
+      assert(await page.evaluate(id=>classicReview.apply(id,'Versão revisada'),semantic.id));
+      assert.equal(await page.locator('#newComposer').innerText(),'Versão revisada');
+      await page.evaluate(()=>{
         document.querySelector('[role=dialog]').remove();
         document.querySelector('[data-testid=tweetTextarea_0]').value='';
+        document.querySelector('main').insertAdjacentHTML('beforeend','<div role="textbox" contenteditable="true">Busca ou outro formulário</div>');
         history.pushState({},'','/home');
       });
       assert.equal(await page.evaluate(()=>classicReview.resumeEditor()),false);
+      assert.equal(await page.evaluate(()=>classicReview.take()),null);
       assert.deepEqual(requests,['https://x.com/compose/post']);
       assert.deepEqual(errors,[]);
       await page.close();

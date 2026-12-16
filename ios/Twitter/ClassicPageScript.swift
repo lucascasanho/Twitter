@@ -89,12 +89,21 @@ enum ClassicPageScript {
     const handle = profile?.origin === location.origin && profile.pathname.match(/^\/(\w{1,15})\/?$/)?.[1];
     const switcher = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_AccountSwitcher_Button"]');
     const avatar = document.querySelector('[data-testid="TopNavBar"] [data-testid^="UserAvatar-Container-"],header [role="button"] [data-testid^="UserAvatar-Container-"],header button [data-testid^="UserAvatar-Container-"],header [data-testid="AppTabBar_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"],[data-testid="SideNav_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"]');
-    const identity=[...document.querySelectorAll('[data-testid="DashDrawer"] a[href],[data-testid="AccountDrawer"] a[href]')].find(a=>{
-      const name=a.pathname.match(/^\/(\w{1,15})\/?$/)?.[1];
-      return name && a.origin===location.origin && !a.closest('article,[data-testid=UserCell]') && a.textContent.toLowerCase().includes('@'+name.toLowerCase());
-    });
+    const identity=[...document.querySelectorAll(drawerSelector)].map(drawer=>accountHeading(drawer)).find(Boolean);
     return (handle || switcher?.textContent.match(/@(\w{1,15})\b/)?.[1] ||
       avatar?.dataset.testid.match(/^UserAvatar-Container-(\w{1,15})$/)?.[1] || identity?.pathname.split('/')[1] || '').toLowerCase();
+  }
+  function accountHeading(drawer,owner) {
+    const links = [...drawer.querySelectorAll('a[href]')];
+    const identities = links.filter(a => {
+      const name=a.pathname.match(/^\/(\w{1,15})\/?$/)?.[1];
+      return name && (!owner || name.toLowerCase() === owner) && a.origin===location.origin &&
+        !a.closest('article,[data-testid=UserCell],[data-classic-counts],form,[contenteditable]');
+    });
+    return identities.find(a => a.matches('[data-testid="profile"],[data-testid="SideNav_Profile_Link"],[data-testid="AppTabBar_Profile_Link"],[aria-label="Profile"],[aria-label="Perfil"]')) ||
+      identities.find(a => drawer.matches(drawers) && (a.textContent + ' ' + (a.getAttribute('aria-label') || ''))
+        .toLowerCase().split(/\s+/).includes('@'+a.pathname.split('/')[1].toLowerCase())) ||
+      (owner && drawer.matches(drawers) ? identities[0] : null);
   }
   function identifyRows(active) {
     const seen = new Set(), collapsed = new Set();
@@ -291,7 +300,9 @@ enum ClassicPageScript {
     });
   }
   const drawers='[data-testid="DashDrawer"],[data-testid="SideNav"],[data-testid="AccountDrawer"]';
+  const drawerSelector=drawers+',[role="dialog"][data-testid="sheetDialog"]';
   const profileCounts=new Map(), displayedCounts=new WeakMap(), formatter=new Intl.NumberFormat('pt-BR');
+  let nextProfileRequest = 0;
   const socialPath=(owner,kind)=>'/'+owner+'/'+kind;
   function countLink(scope,owner,kind) {
     return [...scope.querySelectorAll('a[href]')].find(a=>a.origin===location.origin &&
@@ -300,13 +311,21 @@ enum ClassicPageScript {
   }
   function number(link) {
     if(!link) return;
-    for(const value of [link.title,link.getAttribute('aria-label'),link.textContent]){
-      const match=value?.trim().match(/^(\d{1,3}(?:[.,\s]\d{3})+|\d+)(?:\s+(?:followers?|following|seguindo|seguidores?))?$/i);
+    for(const value of [link.title,link.getAttribute('aria-label'),link.firstElementChild?.textContent,link.textContent]){
+      const normalized = value?.trim().replace(/^(?:followers?|following|seguindo|seguidores?)\s+/i,'')
+        .replace(/\s+(?:followers?|following|seguindo|seguidores?)$/i,'');
+      const match=normalized?.match(/^(\d{1,3}(?:[.,\s]\d{3})+|\d+)$/);
       if(match) {
         const n=Number(match[1].replace(/\D/g,''));
         if(Number.isSafeInteger(n)) return n;
       }
     }
+  }
+  function countsFrom(scope,owner) {
+    if(!scope) return;
+    const following=number(countLink(scope,owner,'following'));
+    const followers=number(countLink(scope,owner,'followers'));
+    if(following!=null && followers!=null) return {following,followers};
   }
   function readProfile(owner,drawer) {
     const now=Date.now();
@@ -319,8 +338,9 @@ enum ClassicPageScript {
       document.querySelector('[data-testid="primaryColumn"],main');
     for(const scope of [drawer,profile]) {
       if(!scope) continue;
-      const following=number(countLink(scope,owner,'following')),followers=number(countLink(scope,owner,'followers'));
-      if(following==null || followers==null) continue;
+      const values=countsFrom(scope,owner);
+      if(!values) continue;
+      const {following,followers}=values;
       // The site can update its own two links without a new viewer response.
       // Don't let unchanged DOM overwrite a newer response on every mutation.
       const last=displayedCounts.get(scope), signature=[owner,following,followers].join('/');
@@ -333,20 +353,37 @@ enum ClassicPageScript {
     if(profileCounts.size>3) profileCounts.delete(profileCounts.keys().next().value);
     return saved;
   }
+  function activeDrawer(owner) {
+    return [...document.querySelectorAll(drawerSelector)].find(drawer => {
+      if (drawer.closest('[hidden],[aria-hidden="true"],[inert],article,form,[contenteditable]') ||
+          getComputedStyle(drawer).visibility !== 'visible' || !accountHeading(drawer,owner)) return false;
+      const rect = drawer.getBoundingClientRect();
+      return rect.height > 0 && rect.width > 0 && rect.right > 0 && rect.left < innerWidth;
+    });
+  }
   function updateDrawer(owner) {
     if(isAuth() || location.pathname==='/logout') {
       profileCounts.clear();
       window.__classicTimeline?.clearCounts?.();
     }
-    const data=owner && readProfile(owner,document.querySelector(drawers));
+    const open = owner && activeDrawer(owner);
+    const data=owner && readProfile(owner,open);
+    if(open && !data && nextProfileRequest<=Date.now() && !document.hidden && navigator.onLine) {
+      const bridge=window.webkit?.messageHandlers?.classic;
+      if(bridge) {
+        nextProfileRequest=Date.now()+30000;
+        bridge.postMessage({action:'drawerProfile', owner});
+      }
+    }
     const hidden=new Set();
-    for(const drawer of document.querySelectorAll(drawers)) {
-      if(drawer.parentElement?.closest(drawers) || drawer.closest('article,form,[contenteditable]')) continue;
-      const identities=[...drawer.querySelectorAll('a[href]')].filter(el=>el.origin===location.origin &&
-        el.pathname.toLowerCase().replace(/\/$/,'')==='/'+owner && !el.closest('article,[data-testid="UserCell"]'));
-      const heading=identities.find(el=>el.textContent.toLowerCase().includes('@'+owner)) ||
-        identities.find(el=>el.matches('[data-testid=profile],[data-testid=SideNav_Profile_Link]'));
+    for(const drawer of document.querySelectorAll(drawerSelector)) {
+      if(drawer.parentElement?.closest(drawerSelector) || drawer.closest('article,form,[contenteditable]')) continue;
+      const heading=owner && accountHeading(drawer,owner);
       let block=drawer.querySelector('[data-classic-counts]');
+      if(!heading && !drawer.matches(drawers)) {
+        block?.remove();
+        continue;
+      }
       if(!heading || !data || heading.closest('form,[hidden],[aria-hidden=true]')) { block?.remove(); }
       else {
         const signature=[owner,data.following,data.followers].join('/');
@@ -464,6 +501,27 @@ enum ClassicPageScript {
     schedule();
   }, true);
   window.__TWITTER_CLASSIC__ = {
+    drawerOwner() {
+      if(isAuth() || location.pathname==='/logout' || document.hidden) return '';
+      const owner=account();
+      const drawer=owner && activeDrawer(owner);
+      return drawer && !readProfile(owner,drawer) ? owner : '';
+    },
+    profileCounts(owner) {
+      if(location.pathname.toLowerCase().replace(/\/$/,'') !== '/'+owner) return null;
+      return window.__classicTimeline?.counts?.(owner) ||
+        countsFrom(document.querySelector('[data-testid="primaryColumn"],main'),owner) || null;
+    },
+    setDrawerCounts(owner,following,followers) {
+      if(isAuth() || location.pathname==='/logout' || owner!==account() ||
+          ![following,followers].every(n=>Number.isSafeInteger(n) && n>=0)) return false;
+      if(!readProfile(owner,activeDrawer(owner))) {
+        profileCounts.set(owner,{following,followers,at:Date.now()});
+        if(profileCounts.size>3) profileCounts.delete(profileCounts.keys().next().value);
+        schedule();
+      }
+      return true;
+    },
     diagnostic() {
       return ['Filtro 0.3.0: ativo','Ocultar anúncios: '+(opt.hidePromoted?'sim':'não'),'Tweets no DOM: '+metrics.articles,'Células: '+metrics.cells,'Marcadores: '+metrics.markers,'Rótulos: '+metrics.labels,'Rodapés: '+metrics.footer,'Ocultos nesta tela: '+metrics.hidden,'Removidos antes do layout: '+(window.__classicTimeline?.stats.removed ?? 0),'Intervalos de vídeo: '+(window.__classicTimeline?.stats.breaks ?? 0)].join('\n');
     },
@@ -494,7 +552,7 @@ enum ClassicPageScript {
       }
       for (const added of record.addedNodes) {
         if (added.nodeType === 1) {
-          if(!added.closest('article,[data-classic-batch]') && !isAuth() && (added.matches(drawers) || added.querySelector(drawers))) updateDrawer(account());
+          if(!added.closest('article,[data-classic-batch]') && !isAuth() && (added.matches(drawerSelector) || added.querySelector(drawerSelector))) updateDrawer(account());
           dirty.add(added);
           cached.delete(added);
           added.querySelectorAll(cellSelector+','+tweetSelector).forEach(n=>cached.delete(n));
@@ -502,7 +560,7 @@ enum ClassicPageScript {
       }
     }
     if (relevant) schedule();
-  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-current','aria-expanded','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
+  }).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-selected','aria-checked','aria-pressed','aria-current','aria-expanded','aria-hidden','hidden','inert','datetime','data-testid','href','aria-label','autoplay','playsinline','class','data-ad-disclosure','data-icon','target','data-ad-id','data-promoted','title','placeholder','data-text-placeholder','data-index','src','role']});
   document.addEventListener('classic-latest',schedule);
   document.addEventListener('classic-counts',schedule);
   window.addEventListener('popstate',schedule);

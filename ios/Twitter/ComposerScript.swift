@@ -12,17 +12,25 @@ enum ComposerScript {
   const unavailable = '[hidden],[aria-hidden="true"],[inert]';
   const excluded = 'article,form[action*="login"],[data-testid="DMComposer"]';
   const marker = /^tweetTextarea_\d+(?:RichTextInputContainer)?$/;
-  let pending, lastEditor, shown = false, undo, integrated = false;
+  const publishButton = '[data-testid="tweetButton"],[data-testid="tweetButtonInline"]';
+  const semanticEditor = 'textarea,[role="textbox"][contenteditable="true"],[role="textbox"][contenteditable="plaintext-only"]';
+  let pending, lastEditor, shown = false, undo;
   const edits=new WeakMap();
   const text = el => el.matches('textarea') ? el.value : el.innerText;
+  function composerField(el) {
+    if (!el || !el.isConnected || blocked() || el.disabled || el.readOnly ||
+        el.closest(unavailable + ',[data-testid="DMComposer"],article [data-testid="tweetText"],form[action*="login"]')) return false;
+    if ([el.closest(scope), ...el.querySelectorAll(scope)].some(node => node && marker.test(node.dataset.testid))) return true;
+    if (!el.matches(semanticEditor) || el.closest(excluded)) return false;
+    const container = el.closest(dialogSelector) || el.closest('[data-testid="primaryColumn"],main');
+    return !!container && [...container.querySelectorAll(publishButton)].some(button =>
+      !button.closest(excluded + ',' + unavailable) && button.closest(dialogSelector) === el.closest(dialogSelector));
+  }
   function editor() {
     if (blocked()) return null;
     const candidates = new Set();
-    for (const wrap of document.querySelectorAll(scope)) {
-      if (!marker.test(wrap.dataset.testid)) continue;
-      const el = wrap.closest(editorSelector) || wrap.querySelector(editorSelector);
-      if (!el || !el.isConnected || el.disabled || el.readOnly ||
-          el.closest(unavailable + ',[data-testid="DMComposer"],article [data-testid="tweetText"],form[action*="login"]')) continue;
+    for (const el of document.querySelectorAll(editorSelector)) {
+      if (!composerField(el)) continue;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || getComputedStyle(el).visibility==='hidden') continue;
       // A keyboard or overflow sheet may obscure a focused field without removing it.
@@ -60,7 +68,6 @@ enum ComposerScript {
     if (lastEditor && !lastEditor.isConnected) lastEditor = null;
     const draft = el ? text(el) : '';
     const ready = !!draft.trim() && draft.length <= 50000;
-    let hasTool = false;
     if (ready) {
       const dialog = el.closest(dialogSelector);
       const controls = [...document.querySelectorAll(controlSelector)];
@@ -69,13 +76,11 @@ enum ComposerScript {
           (button.closest(toolBar) && button.closest(dialogSelector) === dialog)));
       if (original) {
         improve.remove();
-        hasTool = true;
       } else {
         const menuImage = controls.find(button => imageLabel.test(label(button)) &&
           available(button) && actionSheet(button));
         if (menuImage) {
           if (improve.previousElementSibling !== menuImage) menuImage.after(improve);
-          hasTool = available(improve);
         } else {
           improve.remove();
         }
@@ -83,10 +88,9 @@ enum ComposerScript {
     } else {
       improve.remove();
     }
-    if (force || shown !== ready || hasTool !== integrated) {
+    if (force || shown !== ready) {
       shown = ready;
-      integrated=hasTool;
-      window.webkit?.messageHandlers?.review?.postMessage(hasTool?{ready,integrated:true}:{ready});
+      window.webkit?.messageHandlers?.review?.postMessage({ready});
     }
   }
   const label=button=>(button.getAttribute('aria-label') || button.title || button.innerText || '').trim();
@@ -101,7 +105,7 @@ enum ComposerScript {
   improve.addEventListener('click',e=>{
     if(!e.isTrusted || !editor())return;
     e.preventDefault();e.stopPropagation();
-    window.webkit?.messageHandlers?.review?.postMessage({ready:true,integrated:true,capture:true});
+    window.webkit?.messageHandlers?.review?.postMessage({ready:true,capture:true});
   });
   window.classicReview = {refresh() { refresh(true); }, resumeEditor() {
     const el=editor();
@@ -133,9 +137,7 @@ enum ComposerScript {
   }, async apply(id,value) {
     if (!pending || pending.id !== id || pending.path !== location.pathname) return false;
     const {el,original,restore,caret,revision} = pending;
-    const valid = node => node.isConnected && !blocked() && node.matches(editorSelector) &&
-      (node.closest(scope) || node.querySelector(scope)) && !node.closest('[hidden],[aria-hidden=true]');
-    if (!valid(el) || editor()!==el || edits.get(el)!==revision || text(el) !== original || !value.trim()) return false;
+    if (!composerField(el) || editor()!==el || edits.get(el)!==revision || text(el) !== original || !value.trim()) return false;
     el.focus();
     if (el.matches('textarea')) {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value);
@@ -148,14 +150,14 @@ enum ComposerScript {
       selection.addRange(range);
       // Draft.js maintains its own model. Use its normal paste handler where available.
       await new Promise(resolve=>setTimeout(resolve,50));
-      if (!valid(el) || edits.get(el)!==revision || text(el) !== original || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) return false;
+      if (!composerField(el) || edits.get(el)!==revision || text(el) !== original || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) return false;
       const data = new DataTransfer();
       data.setData('text/plain',value);
       const paste = new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true});
       if (el.dispatchEvent(paste) && text(el) === original) document.execCommand('insertText',false,value);
     }
     await new Promise(resolve=>setTimeout(resolve,200));
-    if (!valid(el) || text(el).replace(/\u00a0/g,' ') !== value.replace(/\u00a0/g,' ')) return false;
+    if (!composerField(el) || text(el).replace(/\u00a0/g,' ') !== value.replace(/\u00a0/g,' ')) return false;
     const offset=Math.max(0, Math.min(value.length,caret===original.length?value.length:caret));
     if(el.matches('textarea')) el.setSelectionRange(offset,offset);
     else if(el.textContent===value) {
@@ -172,7 +174,7 @@ enum ComposerScript {
   }, cancel(id) { if (pending?.id === id) pending = null; }};
   document.addEventListener('input',e=>{
     const el=e.target.closest?.(editorSelector);
-    if(el && (el.closest(scope) || el.querySelector(scope))) edits.set(el,(edits.get(el)||0)+1);
+    if(composerField(el)) edits.set(el,(edits.get(el)||0)+1);
   },true);
   let scheduled;
   function schedule() {

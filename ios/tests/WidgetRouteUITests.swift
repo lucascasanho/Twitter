@@ -2,6 +2,26 @@ import XCTest
 
 // Only built in the temporary UI test project. Never sign or install on a physical device.
 final class WidgetRouteUITests: XCTestCase {
+    @MainActor func testNormalLaunchAndWebReview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--review-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Timeline pronta"].waitForExistence(timeout: 35))
+        let compose = app.buttons["Novo rascunho web"]
+        XCTAssertTrue(hittable(compose, name: "web compose"))
+        compose.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15)
+        let field = app.textViews["Rascunho web"]
+        XCTAssertTrue(hittable(field, name: "web draft"))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15)
+        field.typeText("Rascunho para revisar")
+        let review = app.buttons["WebTweetReview"]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(hittable(review, name: "web review with keyboard"))
+        review.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15)
+        XCTAssertTrue(app.navigationBars["Melhore seu tweet com o Grok"].waitForExistence(timeout: 20))
+    }
+
     @MainActor private func hittable(_ element: XCUIElement, name: String) -> Bool {
         let ready = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
@@ -39,6 +59,7 @@ final class WidgetRouteUITests: XCTestCase {
             XCTAssertEqual(result, .completed)
             XCTAssertTrue(hittable(field, name: "editor \(step)"))
             XCTAssertTrue(hittable(app.buttons["QuickTweetContinue"], name: "continue \(step)"))
+            XCTAssertTrue(app.staticTexts["Novo Tweet"].exists, "The composer header must remain visible")
             XCTAssertTrue((field.value as? String)?.hasSuffix("fim") == true)
             XCTAssertEqual(app.textViews.matching(identifier: "QuickTweetEditor").count, 1)
         }

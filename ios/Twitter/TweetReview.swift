@@ -16,7 +16,6 @@ final class ReviewModel: ObservableObject {
     private weak var webView: WKWebView?
 
     @Published private(set) var ready = false
-    @Published private(set) var integrated = false
     @Published var source = ""
     private var capturing = false
 
@@ -31,8 +30,7 @@ final class ReviewModel: ObservableObject {
         return true
     }
 
-    func bind(_ view: WKWebView, ready: Bool, integrated: Bool = false) {
-        self.integrated = integrated
+    func bind(_ view: WKWebView, ready: Bool) {
         if webView !== view || !ready { canUndo = false }
         webView = view
         self.ready = ready
@@ -40,7 +38,7 @@ final class ReviewModel: ObservableObject {
 
     func receive(_ body: [String: Any], from view: WKWebView) {
         guard let ready = body["ready"] as? Bool else { return }
-        bind(view, ready: ready, integrated: body["integrated"] as? Bool == true)
+        bind(view, ready: ready)
         if body["capture"] as? Bool == true && ready { capture() }
     }
 
@@ -505,22 +503,21 @@ struct ReviewControls: ViewModifier {
     let blocked: Bool
     func body(content: Content) -> some View {
         content
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if review.ready && !blocked && (!review.integrated || review.canUndo) {
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if review.ready && !blocked {
                 HStack {
-                if !review.integrated {
-                Button { review.capture() } label: {
-                    Label("Revisar com Grok", systemImage: "pencil")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 44)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
-                }
-                .accessibilityHint("Abre a revisão sem enviar o texto")
-                }
-                if review.canUndo {
-                    Button("Desfazer") { review.undo() }
-                }
+                    Button { review.capture() } label: {
+                        Label("Revisar com Grok", systemImage: "pencil")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 44)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
+                    .accessibilityIdentifier("WebTweetReview")
+                    .accessibilityHint("Abre a revisão sem enviar o texto")
+                    if review.canUndo {
+                        Button("Desfazer") { review.undo() }
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)

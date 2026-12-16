@@ -169,7 +169,7 @@ schemes:
         pid = None
         for step in (1, 2, 3):
             expected = ["requests=" + str(step), "active=true", "widget=true", "editors=1", "home=false",
-                        "focused=true", "visible=true", "same=true", "kept=true"]
+                        "focused=true", "visible=true", "same=true", "kept=true", "covered=false"]
             match = next((line for line in trace.splitlines() if all(e in line.split() for e in expected)), None)
             self.assertTrue(match, "Missing successful widget step " + str(step))
             if pid is None:

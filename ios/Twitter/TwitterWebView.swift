@@ -76,6 +76,7 @@ struct TwitterWebView: UIViewRepresentable {
         } else if let homeURL = URL(string: "https://x.com/home") {
             #if targetEnvironment(simulator) && ROUTING_TESTS
             RoutingProbe.homeLoaded = true
+            if RoutingProbe.testsWebReview { RoutingProbe.loadHome(in: webView, url: homeURL) }
             #else
             webView.load(URLRequest(url: homeURL))
             #endif
@@ -123,6 +124,7 @@ struct TwitterWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ page: KeyboardPage, coordinator: Coordinator) {
         let webView = page.web
+        coordinator.profileReader.stop()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "classic")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "unread", contentWorld: .defaultClient)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "review", contentWorld: .defaultClient)
@@ -133,6 +135,7 @@ struct TwitterWebView: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         weak var webView: WKWebView?
         let preload = PreloadPolicy()
+        let profileReader = DrawerProfileReader()
         private let notifications: NotificationService
         var observing = false
         var detailOptions = DetailOptions()
@@ -281,6 +284,10 @@ struct TwitterWebView: UIViewRepresentable {
             case "media":
                 guard let clips = body["clips"] as? [[String: Any]] else { return }
                 downloads.offer(clips.prefix(4).compactMap { MediaClip($0) })
+            case "drawerProfile":
+                guard let owner = body["owner"] as? String, let webView,
+                      origin.port == 0 || origin.port == 443 else { return }
+                Task { await profileReader.updateCounts(for: owner, in: webView) }
             default: break
             }
         }
@@ -323,6 +330,7 @@ struct TwitterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            profileReader.stop()
             review.bind(webView, ready: false)
             isLoading.wrappedValue = true
             loadError.wrappedValue = nil

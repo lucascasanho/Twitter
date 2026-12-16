@@ -78,6 +78,27 @@ const source=name=>fs.readFileSync('ios/Twitter/'+name+'.swift','utf8').split('#
       await page.evaluate(()=>window.__TWITTER_CLASSIC__.update({hidePromoted:false,hidePremium:false},false));
       await page.locator('#wrap').waitFor();
       await page.locator('#remote').waitFor();
+      await page.evaluate(()=>{
+        window.drawerMessages=[];
+        window.webkit={messageHandlers:{classic:{postMessage:msg=>drawerMessages.push(msg)}}};
+        document.getElementById('owner').href='/carla';
+        document.getElementById('host').innerHTML=
+          '<div data-testid="sheetDialog" role="dialog"><a aria-label="Perfil" href="/carla">Perfil</a></div>';
+      });
+      await page.waitForFunction(()=>drawerMessages.some(m=>m.action==='drawerProfile' && m.owner==='carla'));
+      assert.equal(await counts.count(),0);
+      assert.equal(await page.evaluate(()=>window.__TWITTER_CLASSIC__.drawerOwner()),'carla');
+      assert.equal(await page.evaluate(()=>window.__TWITTER_CLASSIC__.setDrawerCounts('bia',9,9)),false);
+      assert.equal(await page.evaluate(()=>window.__TWITTER_CLASSIC__.setDrawerCounts('carla',132,22015)),true);
+      await counts.waitFor();
+      assert.equal(await counts.textContent(),'132 Seguindo22.015 Seguidores');
+      assert.equal(await page.evaluate(()=>drawerMessages.filter(m=>m.action==='drawerProfile').length),1);
+      await page.evaluate(()=>{
+        history.pushState({},'', '/carla');
+        const main=document.querySelector('main');
+        main.innerHTML='<a href="/carla/following">Seguindo 240</a><a href="/carla/followers"><strong>22.016</strong>Seguidores</a>';
+      });
+      assert.deepEqual(await page.evaluate(()=>window.__TWITTER_CLASSIC__.profileCounts('carla')),{following:240,followers:22016});
       await page.evaluate(()=>{history.pushState({},'', '/logout');dispatchEvent(new Event('popstate'))});
       await counts.waitFor({state:'detached'});
       assert.equal(await page.evaluate(()=>window.__classicTimeline.counts('bia')),undefined);

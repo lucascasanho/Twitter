@@ -40,7 +40,8 @@ def audit_sources(package, executable):
         literal = file.read_text(encoding="utf8").split('#"""')[1].split('"""#')[0]
         source = textwrap.dedent(literal).strip()
         require(source.encode("utf-8") in executable, "Mismatch in " + file.stem)
-    for symbol in [b"HomeReader", b"ReadingStore", b"window.__classicTimeline?.batch()", b"#1DA1F2",
+    for symbol in [b"HomeReader", b"ReadingStore", b"DrawerProfileReader", b"DraftHostingController",
+                   b"window.__classicTimeline?.batch()", b"#1DA1F2",
                    b"QuickRoute", b"QuickComposer", b"QuickTweetEditor", b"KeyboardPage", b"ReviewModel",
                    b"PublishSession", b"OpenTweetControl"]:
         require(symbol in executable, "Missing " + symbol.decode())
@@ -76,7 +77,7 @@ def check(data, extensions):
         for base, identifier, point in bundles:
             info = plistlib.loads(package.read(base + "Info.plist"))
             require(info["CFBundleIdentifier"] == identifier, identifier)
-            require(info["CFBundleShortVersionString"] == "0.9.1" and info["CFBundleVersion"] == "15", "Version")
+            require(info["CFBundleShortVersionString"] == "0.9.2" and info["CFBundleVersion"] == "16", "Version")
             require(info["UIDeviceFamily"] == [1], "iPhone only")
             require(info.get("TwitterSourceRevision") == revision(), "Wrong commit " + identifier)
             if point:
@@ -140,14 +141,14 @@ def main():
         require(digest(ipa) == z.read("Twitter-unsigned.ipa.sha256").decode().split()[0], "Unexpected IPA hash")
     check(ipa, True)
     args.out.mkdir(exist_ok=True, parents=True)
-    save(args.out, "Twitter-0.9.1-15-unsigned.ipa", ipa)
+    save(args.out, "Twitter-0.9.2-16-unsigned.ipa", ipa)
     fallback = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(ipa)) as original, zipfile.ZipFile(fallback, "w") as compat:
         for item in original.infolist():
             if not item.filename.startswith(APP + "PlugIns/"):
                 compat.writestr(item, original.read(item))
     check(fallback.getvalue(), False)
-    save(args.out, "Twitter-0.9.1-15-basic-unsigned.ipa", fallback.getvalue())
+    save(args.out, "Twitter-0.9.2-16-basic-unsigned.ipa", fallback.getvalue())
 
 
 if __name__ == "__main__":

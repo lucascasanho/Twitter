@@ -8,7 +8,6 @@ struct QuickComposer: View {
     let close: (Bool) -> Void
     @ObservedObject private var route = QuickRoute.shared
     @State private var confirmed = false
-    @Environment(\.scenePhase) private var phase
     @State private var draft: TweetDraft
     @State private var previous: (before: String, after: String)?
     @State private var saving = false
@@ -132,8 +131,8 @@ struct QuickComposer: View {
                 } catch { status = "Mídia incompatível ou maior que 8 MB. Adicione pelo X ao continuar." }
                 pickingItem = nil
             }
-            .onChange(of: phase) { state in
-                if state == .active && !confirming && !review.presented && !saving && !importing && !picking && !discard {
+            .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
+                if !confirming && !review.presented && !saving && !importing && !picking && !discard {
                     focused = true
                 }
             }
@@ -151,12 +150,6 @@ struct QuickComposer: View {
             }
         }
         .privacySensitive()
-        .overlay {
-            if phase == .background {
-                Color(uiColor: .systemBackground).ignoresSafeArea()
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
         .interactiveDismissDisabled()
     }
 

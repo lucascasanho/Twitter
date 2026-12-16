@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.9.2 · build 16
+
+- Inicia a timeline na montagem da cena e vincula a proteção visual do editor rápido ao ciclo de vida da janela.
+- Mantém a revisão acima do compositor web, independentemente do menu do site, e reconhece campos associados ao controle de publicação.
+- Usa as contagens da conta ativa já recebidas ou carrega sua página oficial de perfil ao abrir o menu.
+
 ## 0.9.1 · build 15
 
 - Restaura o acesso à revisão de texto quando o compositor web só oferece geração de imagem ou recria a barra.

@@ -3,6 +3,12 @@
 
 Cliente pessoal independente para iPhone, com identidade visual clássica do Twitter. O projeto é um invólucro SwiftUI/WebKit do site; não é um cliente nativo de APIs do X.
 
+## Versão 0.9.2 · build 16
+
+A abertura normal inicia o carregamento da timeline assim que a tela é montada. O widget abre o editor rápido, cuja proteção de privacidade só cobre o conteúdo enquanto a cena estiver em segundo plano. Ao digitar no compositor web, procure **Revisar com Grok** no topo.
+
+O menu lateral exibe as contagens reais quando o perfil as disponibiliza. Se ainda faltarem números, o app lê a página de perfil da conta ativa em uma segunda WebView usando a sessão existente. O resultado fica em memória por até cinco minutos. [Roteiro de instalação](ios/INSTALL-WINDOWS.md#versão-092--build-16)
+
 ## Versão 0.9.1 · build 15
 
 Ao digitar em um compositor reconhecido, **Revisar com Grok** aparece na parte inferior se a página só oferecer geração de imagem. Um menu de imagem reconhecido também pode abrir a revisão. **Revisar** e **Encurtar** usam o chat do Grok após sua escolha. A disponibilidade da função de revisão embutida no compositor oficial depende do que o site entrega à sessão.

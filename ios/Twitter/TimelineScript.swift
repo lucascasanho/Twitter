@@ -29,7 +29,8 @@ enum TimelineScript {
     const handle=(user?.core?.screen_name || user?.legacy?.screen_name || user?.screen_name || '');
     if(typeof handle!=='string' || !/^\w{1,15}$/.test(handle)) return;
     const owner=handle.toLowerCase();
-    if(!viewer && owner!==document.documentElement?.dataset.classicViewer) return;
+    if(!viewer && owner!==document.documentElement?.dataset.classicViewer &&
+        location.pathname.toLowerCase().replace(/\/$/,'')!=='/'+owner) return;
     const info=user.legacy || user;
     const following=info.friends_count,followers=info.followers_count;
     if(![following,followers].every(n=>Number.isSafeInteger(n) && n>=0)) return;

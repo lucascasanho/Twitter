@@ -12,6 +12,12 @@ O IPA gerado pelo GitHub Actions é **sem assinatura**. Não é um app da App St
 
 ## Atualizações e rollback
 
+### Versão 0.9.2 · build 16
+
+1. Use **Twitter-0.9.2-16-unsigned.ipa** para assinar a instalação que inclui o widget. Confira **Configurações → Sobre** e a revisão correspondente do Actions.
+2. Feche e reabra pelo ícone. Confira que a timeline começa a carregar sem gesto. Na tela inicial, use **Novo Tweet → Escrever**, digite, vá à tela inicial e volte pelo widget. Confira se o texto e os comandos permanecem visíveis. Cancele e escolha **Manter**.
+3. Digite no compositor do site com o teclado aberto. Abra **Revisar com Grok** no topo, teste Revisar ou Encurtar com um rascunho de teste e aplique a sugestão. Abra o menu lateral e compare as duas contagens com o próprio perfil.
+
 ### Versão 0.9.1 · build 15
 
 Use Twitter-0.9.1-15-unsigned.ipa para instalar com as duas extensões e confira **Configurações → Sobre**, versão 0.9.1, build 15 e prefixo do commit do Actions. Abra um tweet novo, digite uma frase e confira **Revisar com Grok** com o teclado aberto e fechado. Repita a partir do widget, no editor após **Continuar → Inserir texto**. Se houver geração de imagem, verifique a ação do site e o retorno à revisão ao fechar o menu. Use um rascunho de teste para verificar Revisar, Encurtar, aplicar e desfazer.

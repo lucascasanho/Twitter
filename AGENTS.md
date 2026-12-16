@@ -120,6 +120,14 @@ webkit_first_paint.cjs também grava vídeos quando CLASSIC_RECORD_DIR está def
 
 Preservar o IPA anterior e os dados. Usar o ponto local restore/ios-0.8.0-a1464a4 ou a base a1464a4 para identificar e reverter em development apenas os commits desta entrega, do mais novo ao mais antigo, com git revert. Não reescrever histórico. Atualizar o build dos três targets e o verificador ao redistribuir. Manter identificadores e equipe de assinatura.
 
+## 0.9.2 · build 16 · 16/12/2026
+
+O vídeo do iPhone mostra teclado e edição por trás da tela branca do widget, além do aviso Rascunho mantido ao retornar. TwitterApp.swift monta a home na tarefa inicial da tela e mantém a rota do widget recebida na conexão. A apresentação aguarda a janela e os eventos da cena UIKit. O controlador do editor cobre seu conteúdo em didEnterBackgroundNotification e remove a proteção em willEnterForegroundNotification e didActivateNotification. QuickComposer.swift usa a ativação da cena para recuperar o foco. Verifique abertura normal, URL a frio, retorno do segundo plano e preservação do rascunho com os testes de interface do simulador.
+
+ComposerScript.swift reconhece também o campo de texto associado ao controle de publicação na mesma superfície. TweetReview.swift mantém Revisar com Grok acima da WebView enquanto há texto em edição. O reconhecimento do submenu continua separado. Digitação, acesso ao botão com o teclado aberto e abertura da folha são verificados no simulador com uma página de teste.
+
+ClassicPageScript.swift usa a identidade visível do menu e TimelineScript.swift aceita contagens da página de perfil quando o caminho corresponde à conta consultada. DrawerProfileReader.swift consulta apenas a página oficial do perfil da conta ativa numa WebView da sessão, em primeiro plano e com intervalo mínimo de 30 segundos entre tentativas e cinco minutos por conta. TwitterWebView.swift integra a consulta. Os testes controlados cobrem cache, formatos de contagem, troca de conta e logout. A sessão autenticada no aparelho continua pendente. Para reverter, use 51ac3e7 em development como base e incremente o build ao redistribuir.
+
 ## 0.9.1 · build 15 · 16/12/2026
 
 O teste webkit_composer.cjs reproduziu no build 14 a ocultação de Revisar com Grok quando a barra só tinha a ação de imagem. ComposerScript.swift agora só informa integração se houver revisão acessível na barra ou no menu, incluindo a ação do projeto em um submenu de imagem reconhecido. O botão de imagem conserva o toque original. TweetReview.swift, TwitterWebView.swift e OfficialComposer.swift restauram a disponibilidade do atalho após eventos de navegação. Revise os dois compositores web e o editor rápido no dispositivo. O ensaio local usa páginas controladas. A resposta do chat oficial e a disponibilidade do recurso do X na conta exigem validação autenticada.

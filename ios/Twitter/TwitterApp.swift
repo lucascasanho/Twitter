@@ -8,7 +8,11 @@ struct TwitterApp: App {
 
     init() {
         #if targetEnvironment(simulator) && ROUTING_TESTS
-        RoutingProbe.start()
+        if RoutingProbe.testsWebReview {
+            UserDefaults.standard.set(true, forKey: "offeredNotificationsV2")
+        } else {
+            RoutingProbe.start()
+        }
         #endif
         // Ambient mixes with Music and podcasts and respects the silent switch.
         // Let the system activate the session only when playback actually starts.
@@ -37,11 +41,6 @@ private struct LaunchView: View {
     @StateObject private var review = ReviewModel()
     @State private var initialized = false
     @State private var completed = false
-    @Environment(\.scenePhase) private var phase
-
-    private func activate() {
-        if phase == .active && route.entry == nil && !completed { initialized = true }
-    }
 
     var body: some View {
         ZStack {
@@ -57,7 +56,7 @@ private struct LaunchView: View {
                     }
                 }
             }
-            ComposerHost(entry: route.entry, active: phase == .active, review: review) { entry, sent in
+            ComposerHost(entry: route.entry, review: review) { entry, sent in
                 guard route.entry?.id == entry.id else { return }
                 completed = sent && !initialized && entry.origin == .widget
                 route.finish(entry.id)
@@ -70,8 +69,11 @@ private struct LaunchView: View {
             #endif
             route.link(url)
         }
-        .onAppear { activate() }
-        .onChange(of: phase) { _ in activate() }
+        .task {
+            // A cold widget URL is recorded during scene connection. A regular
+            // launch can mount the page even before SwiftUI publishes .active.
+            if route.entry == nil && !completed { initialized = true }
+        }
     }
 }
 
@@ -79,7 +81,6 @@ private struct LaunchView: View {
 // remains in QuickRoute until its owning scene can actually present the editor.
 private struct ComposerHost: UIViewControllerRepresentable {
     let entry: QuickEntry?
-    let active: Bool
     let review: ReviewModel
     let finish: (QuickEntry, Bool) -> Void
 
@@ -97,8 +98,9 @@ private struct ComposerHost: UIViewControllerRepresentable {
 
         override func viewDidLoad() {
             super.viewDidLoad()
-            NotificationCenter.default.addObserver(self, selector: #selector(presentIfReady),
-                name: UIApplication.didBecomeActiveNotification, object: nil)
+            for name in [UIScene.didActivateNotification, UIWindow.didBecomeKeyNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(presentIfReady), name: name, object: nil)
+            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
@@ -107,7 +109,7 @@ private struct ComposerHost: UIViewControllerRepresentable {
         }
 
         @objc func presentIfReady() {
-            guard let request, request.active, let entry = request.entry, showing == nil, !waiting,
+            guard let request, let entry = request.entry, showing == nil, !waiting,
                   let window = viewIfLoaded?.window, window.windowScene?.activationState == .foregroundActive,
                   var top = window.rootViewController else { return }
             while let next = top.presentedViewController { top = next }
@@ -139,11 +141,45 @@ private struct ComposerHost: UIViewControllerRepresentable {
                     self.showing = nil
                 }
             }
-            let host = UIHostingController(rootView: editor)
+            let host = DraftHostingController(rootView: editor)
             host.overrideUserInterfaceStyle = window.traitCollection.userInterfaceStyle
             host.modalPresentationStyle = .fullScreen
             host.isModalInPresentation = true
             top.present(host, animated: false)
+        }
+    }
+}
+
+// The UIKit-created host does not inherit the SwiftUI scene's environment.
+// Keep the cover tied to the actual window scene that displays this editor.
+private final class DraftHostingController: UIHostingController<QuickComposer> {
+    private let privacyCover = UIView()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        privacyCover.backgroundColor = .systemBackground
+        privacyCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        privacyCover.isUserInteractionEnabled = false
+        privacyCover.accessibilityElementsHidden = true
+        privacyCover.accessibilityIdentifier = "QuickDraftPrivacyCover"
+        for name in [UIScene.didEnterBackgroundNotification, UIScene.willEnterForegroundNotification,
+                     UIScene.didActivateNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(sceneChanged(_:)), name: name, object: nil)
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if view.window?.windowScene?.activationState != .background { privacyCover.removeFromSuperview() }
+    }
+
+    @objc private func sceneChanged(_ notification: Notification) {
+        guard let scene = notification.object as? UIWindowScene, scene === viewIfLoaded?.window?.windowScene else { return }
+        if notification.name == UIScene.didEnterBackgroundNotification {
+            privacyCover.frame = view.bounds
+            view.addSubview(privacyCover)
+        } else {
+            privacyCover.removeFromSuperview()
         }
     }
 }
